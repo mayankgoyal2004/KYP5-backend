@@ -12,6 +12,7 @@ export const createTestSchema = z.object({
   endDate: z.string().datetime().optional().nullable(),
   allowedAttempts: z.coerce.number().min(1).max(50).default(1),
   shuffleQuestions: z.coerce.boolean().optional().default(true),
+  questionsToDisplay: z.coerce.number().min(1).optional().nullable(),
   minAnswersRequired: z.coerce.number().min(1).default(1),
   languageIds: z.array(z.string().min(1)).optional().default([]),
   groupIds: z.array(z.string().min(1)).optional().default([]),
@@ -36,6 +37,7 @@ export const updateTestSchema = z.object({
   image: z.string().optional().nullable(),
 
   shuffleQuestions: z.coerce.boolean().optional().default(true),
+  questionsToDisplay: z.coerce.number().min(1).optional().nullable(),
   minAnswersRequired: z.coerce.number().min(1).optional(),
   languageIds: z.array(z.string().min(1)).optional(),
   groupIds: z.array(z.string().min(1)).optional(),

@@ -168,6 +168,12 @@ model Language {
   @@map("languages")
 }
 
+enum TestVisibility {
+  PUBLIC
+  PRIVATE_LINK
+  INSTITUTION_ONLY
+}
+
 model Test {
   id    String @id @default(cuid())
   title String
@@ -184,10 +190,17 @@ model Test {
   endDate            DateTime? // When test expires
   allowedAttempts    Int              @default(1)
   shuffleQuestions   Boolean          @default(true)
+  questionsToDisplay Int?             // Question bank pool: count of questions to randomly sample per attempt (null/0 means all questions)
   submissionMessage  String?          @db.Text // Custom popup message on submission (admin-configurable)
   autoSubmit         Boolean          @default(true) // Auto-submit when timer expires
   price              Float            @default(0) // Test pricing (0 for free test)
   isFree             Boolean          @default(true) // Whether the test is free
+  institutionId      String?
+  visibility         TestVisibility   @default(PUBLIC)
+  isPublic           Boolean          @default(true)
+  accessCode         String?          @unique
+  passcode           String?
+  maxAttemptsPerUser Int              @default(1)
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
 
@@ -195,14 +208,20 @@ model Test {
   testAttempts                  TestAttempt[]
   testLanguages                 TestLanguage[]
   reportTemplate                ReportTemplate?                @relation(fields: [reportTemplateId], references: [id])
+  institution                   Institution?                   @relation(fields: [institutionId], references: [id], onDelete: Cascade)
   assessmentGroupMappings       AssessmentGroupMapping[]
   assessmentVersions            AssessmentVersion[]
+  institutionTestInvites        InstitutionTestInvite[]
 
   @@index([isActive])
   @@index([isDeleted])
   @@index([reportTemplateId])
   @@index([startDate])
   @@index([endDate])
+  @@index([institutionId])
+  @@index([visibility])
+  @@index([isPublic])
+  @@index([accessCode])
   @@map("tests")
 }
 
@@ -856,6 +875,10 @@ enum SubscriptionTier {
   SILVER
   GOLD
   ENTERPRISE
+  STARTER
+  GROWTH
+  PROFESSIONAL
+  CUSTOM
 }
 
 enum SubscriptionStatus {
@@ -864,6 +887,8 @@ enum SubscriptionStatus {
   CANCELLED
   EXPIRED
   SUSPENDED
+  PENDING_PAYMENT
+  TRIALING
 }
 
 enum PaymentGateway {
@@ -920,6 +945,8 @@ model InstitutionSubscription {
   stripeCustomerId       String?
   stripeSubscriptionId   String?
   razorpaySubscriptionId String?
+  baseSeatLimit          Int                @default(100)
+  additionalSeats        Int                @default(0)
   usedSeats              Int                @default(0)
   seatLimit              Int                @default(100)
   currentPeriodStart     DateTime           @default(now())
@@ -1043,6 +1070,27 @@ model WebhookEvent {
   @@map("webhook_events")
 }
 
+model QuotaTopUpOrder {
+  id             String             @id @default(cuid())
+  institutionId  String
+  seatsPurchased Int
+  amount         Float
+  currency       String             @default("INR")
+  orderId        String             @unique
+  paymentId      String?
+  signature      String?
+  status         PaymentOrderStatus @default(PENDING)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  institution    Institution        @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  @@index([institutionId])
+  @@index([orderId])
+  @@index([status])
+  @@map("quota_topup_orders")
+}
+
 model Institution {
   id           String   @id @default(cuid())
   name         String
@@ -1061,10 +1109,35 @@ model Institution {
   paymentOrders       PaymentOrder[]
   memberships         InstitutionMembership[]
   invoices            Invoice[]
+  tests               Test[]
+  quotaTopUpOrders    QuotaTopUpOrder[]
+  institutionTestInvites InstitutionTestInvite[]
 
   @@index([isActive])
   @@index([referralCode])
   @@map("institutions")
 }
+
+model InstitutionTestInvite {
+  id            String       @id @default(cuid())
+  institutionId String
+  testId        String
+  accessCode    String       @unique
+  expiresAt     DateTime?
+  passcode      String?
+  isActive      Boolean      @default(true)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  institution   Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  test          Test         @relation(fields: [testId], references: [id], onDelete: Cascade)
+
+  @@unique([institutionId, testId])
+  @@index([accessCode])
+  @@index([institutionId])
+  @@index([testId])
+  @@map("institution_test_invites")
+}
+
 
 

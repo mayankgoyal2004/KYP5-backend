@@ -29,7 +29,24 @@ import {
   getInstitutionBillingHistory,
   getInstitutionInvoiceById,
   getInstitutionInvoicePrintHtml,
+  createQuotaTopUpCheckout,
+  verifyQuotaTopUpPayment,
 } from "../../controllers/billing.controller.js";
+import {
+  getTenantTests,
+  createTenantTest,
+  getTenantTestById,
+  updateTenantTest,
+  deleteTenantTest,
+  regenerateTenantTestLink,
+  getTenantTestQuestions,
+  getTenantTestQuestionById,
+  createTenantTestQuestion,
+  updateTenantTestQuestion,
+  deleteTenantTestQuestion,
+  bulkUploadTenantTestQuestions,
+  getTenantAssessmentGroups,
+} from "../../controllers/institutionTests.controller.js";
 import { createUploader } from "../../lib/upload.js";
 import authRoutes from "./auth.js";
 
@@ -73,8 +90,27 @@ router.get("/billing/invoices/:id/print", getInstitutionInvoicePrintHtml);
 router.get("/billing/invoices/:id", getInstitutionInvoiceById);
 router.post("/billing/checkout", createInstitutionCheckout);
 router.post("/billing/verify", verifyInstitutionPayment);
+router.post("/billing/quota-topup/checkout", createQuotaTopUpCheckout);
+router.post("/billing/quota-topup/verify", verifyQuotaTopUpPayment);
 
-// 6. Institution Profile & Co-Branding Settings
+// 6. Custom Institution Tests & Share Links
+router.get("/tests/assessment-groups", getTenantAssessmentGroups);
+router.get("/tests", getTenantTests);
+router.post("/tests", createTenantTest);
+router.get("/tests/:testId", getTenantTestById);
+router.put("/tests/:testId", updateTenantTest);
+router.delete("/tests/:testId", deleteTenantTest);
+router.post("/tests/:testId/regenerate-link", regenerateTenantTestLink);
+
+// Question Management for Custom Institution Tests
+router.get("/tests/:testId/questions", getTenantTestQuestions);
+router.get("/tests/:testId/questions/:questionId", getTenantTestQuestionById);
+router.post("/tests/:testId/questions", createTenantTestQuestion);
+router.put("/tests/:testId/questions/:questionId", updateTenantTestQuestion);
+router.delete("/tests/:testId/questions/:questionId", deleteTenantTestQuestion);
+router.post("/tests/:testId/questions/bulk-upload", bulkUploadTenantTestQuestions);
+
+// 7. Institution Profile & Co-Branding Settings
 router.get("/profile", getTenantProfile);
 router.put("/profile", updateTenantProfile);
 router.post("/profile/logo", logoUploader.single("logoFile"), uploadTenantLogo);

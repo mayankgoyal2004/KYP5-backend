@@ -13,6 +13,10 @@ import StudentCounseling from "./pages/StudentCounseling";
 import StaffManagement from "./pages/StaffManagement";
 import SubscriptionBilling from "./pages/SubscriptionBilling";
 import InstitutionProfile from "./pages/InstitutionProfile";
+import InstitutionTests from "./pages/InstitutionTests";
+import InstitutionTestForm from "./pages/InstitutionTestForm";
+import InstitutionTestQuestions from "./pages/InstitutionTestQuestions";
+import InstitutionQuestionForm from "./pages/InstitutionQuestionForm";
 import TenantLogin from "./pages/TenantLogin";
 import { Toaster } from "./components/ui/sonner";
 
@@ -43,6 +47,66 @@ function AppRouter() {
           <ProtectedRoute>
             <MainLayout title="Student Directory">
               <StudentRoster />
+            </MainLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/tests"
+        element={
+          <ProtectedRoute>
+            <MainLayout title="Custom Tests & Assessments">
+              <InstitutionTests />
+            </MainLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/tests/new"
+        element={
+          <ProtectedRoute>
+            <MainLayout title="Create Assessment">
+              <InstitutionTestForm />
+            </MainLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/tests/:testId/edit"
+        element={
+          <ProtectedRoute>
+            <MainLayout title="Edit Assessment">
+              <InstitutionTestForm />
+            </MainLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/tests/:testId/questions"
+        element={
+          <ProtectedRoute>
+            <MainLayout title="Question Bank & Scoring">
+              <InstitutionTestQuestions />
+            </MainLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/tests/:testId/questions/new"
+        element={
+          <ProtectedRoute>
+            <MainLayout title="New Assessment Question">
+              <InstitutionQuestionForm />
+            </MainLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/tests/:testId/questions/:questionId/edit"
+        element={
+          <ProtectedRoute>
+            <MainLayout title="Edit Assessment Question">
+              <InstitutionQuestionForm />
             </MainLayout>
           </ProtectedRoute>
         }

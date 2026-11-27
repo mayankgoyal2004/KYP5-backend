@@ -20,6 +20,10 @@ import {
   ensureBaseLanguages,
   resolveTranslatedText,
 } from "../../../lib/languages.js";
+import {
+  getAttemptQuestions,
+  getStableQuestionSortValue,
+} from "../../../utils/questionShuffle.js";
 
 const router = Router();
 const START_ATTEMPT_MAX_RETRIES = 5;
@@ -91,39 +95,13 @@ function serializeUserAnswerForStudent(answer: any) {
 const DEFAULT_SUBMISSION_MESSAGE =
   "Your answers have been submitted successfully. Thank you!";
 
-function getStableQuestionSortValue(attemptId: string, questionId: string) {
-  const seed = `${attemptId}:${questionId}`;
-  let hash = 0;
-
-  for (let index = 0; index < seed.length; index++) {
-    hash = (hash * 31 + seed.charCodeAt(index)) >>> 0;
-  }
-
-  return hash;
-}
-
 function getAttemptQuestionOrder<T extends { id: string; order?: number | null }>(
   questions: T[],
   attemptId: string,
   shouldShuffle: boolean,
+  questionsToDisplay?: number | null,
 ) {
-  if (!shouldShuffle) {
-    return [...questions].sort(
-      (left, right) => (left.order ?? 0) - (right.order ?? 0),
-    );
-  }
-
-  return [...questions].sort((left, right) => {
-    const hashDiff =
-      getStableQuestionSortValue(attemptId, left.id) -
-      getStableQuestionSortValue(attemptId, right.id);
-
-    if (hashDiff !== 0) {
-      return hashDiff;
-    }
-
-    return (left.order ?? 0) - (right.order ?? 0);
-  });
+  return getAttemptQuestions(questions, attemptId, shouldShuffle, questionsToDisplay);
 }
 
 function buildSubmitResultPayload(source: { assessmentResult?: any; reportStatus?: string }) {
@@ -409,6 +387,7 @@ router.get(
       attempt.test.questions,
       attempt.id,
       attempt.test.shuffleQuestions,
+      attempt.test.questionsToDisplay,
     );
     const transformedQuestions = orderedQuestions.map((question: any) => ({
       id: question.id,
@@ -429,7 +408,8 @@ router.get(
           id: attempt.test.id,
           title: attempt.test.title,
           duration: attempt.test.duration,
-          totalQuestions: attempt.test.questions?.length || 0,
+          totalQuestions: orderedQuestions.length,
+          totalBankQuestions: attempt.test.questions?.length || 0,
           expiresAt: attempt.expiresAt,
           minAnswersRequired: attempt.test.minAnswersRequired,
           selectedLanguage: selectedLanguageCode,

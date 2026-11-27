@@ -55,6 +55,8 @@ router.get(
     const where: any = {
       isDeleted: false,
       isActive: true,
+      isPublic: true,
+      institutionId: null,
       // Must be published to be visible to student
       assessmentVersions: {
         some: {
@@ -117,7 +119,11 @@ router.get(
         price: t.price || 0,
         isFree: isFreeTest,
         questionCount,
-        totalQuestions: questionCount,
+        totalQuestions:
+          t.questionsToDisplay && t.questionsToDisplay > 0 && t.questionsToDisplay < questionCount
+            ? t.questionsToDisplay
+            : questionCount,
+        questionsToDisplay: t.questionsToDisplay,
         availableLanguages: getAvailableLanguages(t.testLanguages),
         studentStatus: {
           attemptCount,
@@ -224,7 +230,11 @@ router.get(
           shuffleQuestions: test.shuffleQuestions,
           availableLanguages: getAvailableLanguages(test.testLanguages),
           questionCount,
-          totalQuestions: questionCount,
+          totalQuestions:
+            test.questionsToDisplay && test.questionsToDisplay > 0 && test.questionsToDisplay < questionCount
+              ? test.questionsToDisplay
+              : questionCount,
+          questionsToDisplay: test.questionsToDisplay,
         },
         questions: hasAccess ? questionsData : [],
         options: hasAccess ? optionsData : [],

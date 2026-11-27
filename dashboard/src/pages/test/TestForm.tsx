@@ -18,6 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -35,6 +36,7 @@ import {
   Save,
   ClipboardCheck,
   ImagePlus,
+  Shuffle,
 } from "lucide-react";
 import { getImageUrl } from "@/lib/utils";
 
@@ -48,6 +50,7 @@ const testSchema = z.object({
   endDate: z.string().optional().nullable(),
   allowedAttempts: z.coerce.number().default(1),
   shuffleQuestions: z.boolean().default(true),
+  questionsToDisplay: z.coerce.number().min(1).optional().nullable(),
   submissionMessage: z.string().optional().nullable(),
   isActive: z.boolean().default(true),
   price: z.coerce.number().min(0, "Price cannot be negative").default(0),
@@ -98,6 +101,7 @@ export default function TestFormPage() {
       endDate: "",
       allowedAttempts: 1,
       shuffleQuestions: true,
+      questionsToDisplay: null,
       submissionMessage: "",
       isActive: true,
       languageIds: [],
@@ -125,6 +129,7 @@ export default function TestFormPage() {
           ? new Date(test.endDate).toISOString().split("T")[0]
           : "",
         allowedAttempts: test.allowedAttempts,
+        questionsToDisplay: test.questionsToDisplay || null,
         price: test.price || 0,
         isFree: test.isFree ?? ((test.price || 0) === 0),
         isActive: test.isActive,
@@ -363,6 +368,41 @@ export default function TestFormPage() {
                     min={1}
                     {...form.register("minAnswersRequired")}
                   />
+                </div>
+              </div>
+
+              {/* Question Bank Pool Settings */}
+              <div className="p-4 rounded-xl border border-primary/20 bg-primary/5 space-y-3">
+                <div className="flex items-start gap-3">
+                  <div className="p-2 rounded-lg bg-primary/10 text-primary mt-0.5">
+                    <Shuffle className="h-4 w-4" />
+                  </div>
+                  <div className="space-y-1 flex-1">
+                    <Label className="font-semibold text-foreground text-sm flex items-center gap-2">
+                      Questions to Display per Attempt (Question Bank Pool)
+                      <Badge variant="outline" className="text-[10px] uppercase font-bold tracking-wider">
+                        Dynamic Pool
+                      </Badge>
+                    </Label>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      Upload 100, 150, or 200+ questions in your test question bank, but specify how many questions (e.g. <strong>80</strong>) each student receives. Every time a student begins an attempt, a random 80 questions are pseudo-randomly sampled and shuffled from the bank, preventing cheating and increasing test fairness.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="max-w-xs pl-11">
+                  <Input
+                    type="number"
+                    min={1}
+                    placeholder="Leave blank to show all questions"
+                    {...form.register("questionsToDisplay")}
+                    className="bg-background"
+                  />
+                  <p className="text-[11px] text-muted-foreground mt-1.5 font-medium">
+                    {form.watch("questionsToDisplay") && Number(form.watch("questionsToDisplay")) > 0
+                      ? `Each attempt will randomly shuffle & serve ${form.watch("questionsToDisplay")} questions from the bank.`
+                      : "All questions in the test bank will be served to the student."}
+                  </p>
                 </div>
               </div>
 

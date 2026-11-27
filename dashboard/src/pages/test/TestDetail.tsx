@@ -43,6 +43,7 @@ import {
   FileText,
   AlertCircle,
   BookMarked,
+  Shuffle,
 } from "lucide-react";
 import { format } from "date-fns";
 import {
@@ -225,9 +226,24 @@ export default function TestDetailPage() {
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
           <Card className="border-b-2 border-b-primary overflow-hidden hover:shadow-sm transition-all">
             <CardContent className="p-4 text-center space-y-1">
-              <HelpCircle className="h-5 w-5 text-primary mx-auto mb-1 opacity-70" />
-              <p className="text-xl font-bold tracking-tight">{questionCount}</p>
-              <p className="text-[10px] text-muted-foreground uppercase font-semibold">Total Ques</p>
+              {test.questionsToDisplay && test.questionsToDisplay < questionCount ? (
+                <Shuffle className="h-5 w-5 text-primary mx-auto mb-1 opacity-70" />
+              ) : (
+                <HelpCircle className="h-5 w-5 text-primary mx-auto mb-1 opacity-70" />
+              )}
+              <p className="text-xl font-bold tracking-tight">
+                {test.questionsToDisplay && test.questionsToDisplay < questionCount ? (
+                  <span>
+                    {test.questionsToDisplay}{" "}
+                    <span className="text-xs font-normal text-muted-foreground">/ {questionCount}</span>
+                  </span>
+                ) : (
+                  questionCount
+                )}
+              </p>
+              <p className="text-[10px] text-muted-foreground uppercase font-semibold">
+                {test.questionsToDisplay && test.questionsToDisplay < questionCount ? "Pool / Total Ques" : "Total Ques"}
+              </p>
             </CardContent>
           </Card>
           <Card className="border-b-2 border-b-amber-500 overflow-hidden hover:shadow-sm transition-all">
@@ -259,6 +275,21 @@ export default function TestDetailPage() {
             </CardContent>
           </Card>
         </div>
+
+        {/* Question Bank Pool Banner */}
+        {test.questionsToDisplay && test.questionsToDisplay < questionCount && (
+          <div className="flex items-center gap-3 p-4 rounded-xl border border-primary/20 bg-primary/5 text-sm">
+            <Shuffle className="h-5 w-5 text-primary shrink-0" />
+            <div>
+              <p className="font-semibold text-foreground">
+                Question Bank Pool Active ({test.questionsToDisplay} questions per attempt)
+              </p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Students will be presented with a dynamic, pseudo-random sample of <strong>{test.questionsToDisplay} questions</strong> out of the {questionCount} total questions in this bank for each attempt.
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Info Banner if course is inactive */}
         {!test.isActive && (

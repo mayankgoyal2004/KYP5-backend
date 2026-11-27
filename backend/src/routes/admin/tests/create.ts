@@ -116,6 +116,7 @@ export const createTest = catchAsync(async (req: Request, res: Response) => {
 
       allowedAttempts: allowedAttempts ? Number(allowedAttempts) : 1,
       shuffleQuestions: true,
+      questionsToDisplay: req.body.questionsToDisplay ? Number(req.body.questionsToDisplay) : null,
       submissionMessage:
         typeof submissionMessage === "string"
           ? submissionMessage.trim() || null

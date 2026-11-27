@@ -59,10 +59,14 @@ import InstitutionsPage from "./pages/institutions/InstitutionsPage";
 import InstitutionForm from "./pages/institutions/InstitutionForm";
 import InstitutionSubscriptionsPage from "./pages/institutions/InstitutionSubscriptionsPage";
 import StudentCounselingWorkspace from "./pages/institutions/StudentCounselingWorkspace";
+import ExamInvitePage from "./pages/exam/ExamInvitePage";
 
 function AppRouter() {
   return (
     <Routes>
+      {/* Dedicated Private Assessment Invite Link for Students */}
+      <Route path="/exam/invite/:accessCode" element={<ExamInvitePage />} />
+
       <Route
         path="/login"
         element={

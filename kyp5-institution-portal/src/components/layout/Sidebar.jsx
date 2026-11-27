@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Building2,
+  FileQuestion,
 } from "lucide-react";
 import { Button } from "../ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
@@ -57,6 +58,7 @@ export function Sidebar({ collapsed, setCollapsed }) {
 
   const assessmentItems = [
     { label: "Student Directory", icon: Users, href: "/students" },
+    { label: "Custom Tests", icon: FileQuestion, href: "/tests" },
     { label: "Student Counseling", icon: GraduationCap, href: "/counseling" },
   ];
 

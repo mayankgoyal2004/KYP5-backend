@@ -51,6 +51,8 @@ router.get(
     const where: any = {
       isDeleted: false,
       isActive: true,
+      isPublic: true,
+      institutionId: null,
     };
 
     if (search) {
@@ -116,7 +118,7 @@ router.get(
       },
     });
 
-    if (!test || test.isDeleted || !test.isActive) {
+    if (!test || test.isDeleted || !test.isActive || !test.isPublic || test.institutionId) {
       throw ApiError.notFound("Test not found");
     }
 

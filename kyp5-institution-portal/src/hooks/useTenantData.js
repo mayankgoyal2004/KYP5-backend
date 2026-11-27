@@ -330,4 +330,224 @@ export function useToggleStaffStatusMutation() {
   });
 }
 
+// 24. Custom Institution Tests Query
+export function useTenantTestsQuery(search = "") {
+  return useQuery({
+    queryKey: ["tenant-tests", search],
+    queryFn: async () => {
+      const res = await api.get("/institution/tests", { params: { search } });
+      const payload = res.data?.data;
+      if (Array.isArray(payload)) return payload;
+      if (Array.isArray(payload?.data)) return payload.data;
+      if (Array.isArray(payload?.items)) return payload.items;
+      return [];
+    },
+  });
+}
+
+// 25. Single Test Query
+export function useTenantTestDetailQuery(testId) {
+  return useQuery({
+    queryKey: ["tenant-test", testId],
+    queryFn: async () => {
+      if (!testId) return null;
+      const res = await api.get(`/institution/tests/${testId}`);
+      return res.data?.data;
+    },
+    enabled: !!testId,
+  });
+}
+
+// 26. Create Custom Test Mutation
+export function useCreateTenantTestMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (data) => {
+      const res = await api.post("/institution/tests", data);
+      return res.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["tenant-tests"] });
+      qc.invalidateQueries({ queryKey: ["tenant-dashboard"] });
+    },
+  });
+}
+
+// 27. Update Test Mutation
+export function useUpdateTenantTestMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ testId, data }) => {
+      const res = await api.put(`/institution/tests/${testId}`, data);
+      return res.data;
+    },
+    onSuccess: (_, variables) => {
+      qc.invalidateQueries({ queryKey: ["tenant-tests"] });
+      qc.invalidateQueries({ queryKey: ["tenant-test", variables.testId] });
+    },
+  });
+}
+
+// 28. Delete Test Mutation
+export function useDeleteTenantTestMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (testId) => {
+      const res = await api.delete(`/institution/tests/${testId}`);
+      return res.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["tenant-tests"] });
+      qc.invalidateQueries({ queryKey: ["tenant-dashboard"] });
+    },
+  });
+}
+
+// 29. Regenerate Share Link Mutation
+export function useRegenerateTenantTestLinkMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload) => {
+      const testId = typeof payload === "string" ? payload : payload.testId;
+      const body = typeof payload === "object" ? payload : {};
+      const res = await api.post(`/institution/tests/${testId}/regenerate-link`, body);
+      return res.data;
+    },
+    onSuccess: (_, payload) => {
+      const testId = typeof payload === "string" ? payload : payload?.testId;
+      qc.invalidateQueries({ queryKey: ["tenant-tests"] });
+      if (testId) qc.invalidateQueries({ queryKey: ["tenant-test", testId] });
+    },
+  });
+}
+
+// 30. Quota Top-Up Checkout Mutation
+export function useQuotaTopUpCheckoutMutation() {
+  return useMutation({
+    mutationFn: async ({ seats }) => {
+      const res = await api.post("/institution/billing/quota-topup/checkout", { seats });
+      return res.data;
+    },
+  });
+}
+
+// 31. Verify Quota Top-Up Mutation
+export function useVerifyQuotaTopUpMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (data) => {
+      const res = await api.post("/institution/billing/quota-topup/verify", data);
+      return res.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["tenant-billing-status"] });
+      qc.invalidateQueries({ queryKey: ["tenant-dashboard"] });
+      qc.invalidateQueries({ queryKey: ["tenant-billing-history"] });
+    },
+  });
+}
+
+// 32. Question Listing for Tenant Test
+export function useTenantTestQuestionsQuery(testId) {
+  return useQuery({
+    queryKey: ["tenant-test-questions", testId],
+    queryFn: async () => {
+      if (!testId) return [];
+      const res = await api.get(`/institution/tests/${testId}/questions`);
+      const payload = res.data?.data !== undefined ? res.data.data : res.data;
+      return Array.isArray(payload) ? payload : [];
+    },
+    enabled: !!testId,
+  });
+}
+
+// 33. Create Single Question Mutation
+export function useCreateTenantQuestionMutation(testId) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (data) => {
+      const res = await api.post(`/institution/tests/${testId}/questions`, data);
+      return res.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["tenant-test-questions", testId] });
+      qc.invalidateQueries({ queryKey: ["tenant-tests"] });
+      qc.invalidateQueries({ queryKey: ["tenant-test", testId] });
+    },
+  });
+}
+
+// 34. Update Question Mutation
+export function useUpdateTenantQuestionMutation(testId) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ questionId, data }) => {
+      const res = await api.put(`/institution/tests/${testId}/questions/${questionId}`, data);
+      return res.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["tenant-test-questions", testId] });
+      qc.invalidateQueries({ queryKey: ["tenant-tests"] });
+      qc.invalidateQueries({ queryKey: ["tenant-test", testId] });
+    },
+  });
+}
+
+// 35. Delete Question Mutation
+export function useDeleteTenantQuestionMutation(testId) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (questionId) => {
+      const res = await api.delete(`/institution/tests/${testId}/questions/${questionId}`);
+      return res.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["tenant-test-questions", testId] });
+      qc.invalidateQueries({ queryKey: ["tenant-tests"] });
+      qc.invalidateQueries({ queryKey: ["tenant-test", testId] });
+    },
+  });
+}
+
+// 36. Bulk Upload Questions Mutation
+export function useBulkUploadTenantQuestionsMutation(testId) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (rows) => {
+      const res = await api.post(`/institution/tests/${testId}/questions/bulk-upload`, { rows });
+      return res.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["tenant-test-questions", testId] });
+      qc.invalidateQueries({ queryKey: ["tenant-tests"] });
+      qc.invalidateQueries({ queryKey: ["tenant-test", testId] });
+    },
+  });
+}
+
+// 37. Assessment Groups Query for Scoring Alignment
+export function useTenantAssessmentGroupsQuery() {
+  return useQuery({
+    queryKey: ["tenant-assessment-groups"],
+    queryFn: async () => {
+      const res = await api.get("/institution/tests/assessment-groups");
+      return res.data?.data || [];
+    },
+  });
+}
+
+// 38. Single Question Detail Query
+export function useTenantTestQuestionDetailQuery(testId, questionId) {
+  return useQuery({
+    queryKey: ["tenant-test-question", testId, questionId],
+    queryFn: async () => {
+      const res = await api.get(`/institution/tests/${testId}/questions/${questionId}`);
+      return res.data?.data;
+    },
+    enabled: !!testId && !!questionId,
+  });
+}
+
+
+
 

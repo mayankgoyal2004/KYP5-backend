@@ -21,19 +21,57 @@ export const studentRegisterSchema = z.object({
     ])
     .optional()
     .transform((val) => (!val || val.trim() === "" ? null : val.trim())),
-  dateOfBirth: z.string().optional(),
-  gender: z.string().optional(),
-  fatherName: z.string().min(2, "Father name must be at least 2 characters"),
+  dateOfBirth: z.string().optional().nullable(),
+  gender: z.string().optional().nullable(),
+  fatherName: z
+    .string()
+    .optional()
+    .nullable()
+    .transform((val) => (!val || val.trim() === "" ? null : val.trim())),
 
-  motherName: z.string().min(2, "Mother name must be at least 2 characters"),
-  address: z.string().optional(),
-  city: z.string().optional(),
-  state: z.string().optional(),
+  motherName: z
+    .string()
+    .optional()
+    .nullable()
+    .transform((val) => (!val || val.trim() === "" ? null : val.trim())),
+  address: z
+    .string()
+    .optional()
+    .nullable()
+    .transform((val) => (!val || val.trim() === "" ? null : val.trim())),
+  city: z
+    .string()
+    .optional()
+    .nullable()
+    .transform((val) => (!val || val.trim() === "" ? null : val.trim())),
+  state: z
+    .string()
+    .optional()
+    .nullable()
+    .transform((val) => (!val || val.trim() === "" ? null : val.trim())),
 
-  country: z.string().min(2, "Country must be at least 2 characters"),
-  schoolInstitute: z.string().min(2, "School/Institute name is required"),
+  country: z
+    .string()
+    .optional()
+    .nullable()
+    .transform((val) => (!val || val.trim() === "" ? "India" : val.trim())),
+  schoolInstitute: z
+    .string()
+    .optional()
+    .nullable()
+    .transform((val) => (!val || val.trim() === "" ? null : val.trim())),
 
-  teacherReferrer: z.string().optional(),
+  teacherReferrer: z
+    .string()
+    .optional()
+    .nullable()
+    .transform((val) => (!val || val.trim() === "" ? null : val.trim())),
+
+  institutionId: z
+    .string()
+    .optional()
+    .nullable()
+    .transform((val) => (!val || val.trim() === "" ? null : val.trim())),
 });
 
 export const changePasswordSchema = z.object({

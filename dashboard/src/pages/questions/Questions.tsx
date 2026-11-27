@@ -54,6 +54,7 @@ import {
   CheckCircle2,
   XCircle,
   AlertCircle,
+  Shuffle,
 } from "lucide-react";
 import { BulkUploadModal } from "@/components/shared/BulkUploadModal";
 import * as xlsx from "xlsx";
@@ -273,10 +274,17 @@ export default function QuestionsPage() {
               <h1 className="text-2xl font-bold flex items-center gap-2">
                 <HelpCircle className="h-6 w-6 text-primary" />
                 Questions
+                {test?.questionsToDisplay && test.questionsToDisplay < (pagination?.total || questions.length) && (
+                  <Badge variant="outline" className="text-xs font-semibold border-primary/30 text-primary bg-primary/5 ml-2">
+                    <Shuffle className="h-3 w-3 mr-1" />
+                    Pool: {test.questionsToDisplay} per attempt
+                  </Badge>
+                )}
               </h1>
             </div>
             <p className="text-muted-foreground text-sm mt-1">
-              Manage questions for <strong>{test?.title}</strong>
+              Manage question bank for <strong>{test?.title}</strong>
+              {pagination?.total ? ` (${pagination.total} questions configured)` : ""}
             </p>
           </div>
           <div className="flex gap-2">
@@ -301,6 +309,21 @@ export default function QuestionsPage() {
             </PermissionGate>
           </div>
         </div>
+
+        {/* Question Bank Pool Banner */}
+        {test?.questionsToDisplay && test.questionsToDisplay < (pagination?.total || questions.length) && (
+          <div className="flex items-center gap-3 p-4 rounded-xl border border-primary/20 bg-primary/5 text-sm">
+            <Shuffle className="h-5 w-5 text-primary shrink-0" />
+            <div>
+              <p className="font-semibold text-foreground">
+                Question Bank Pool Active ({test.questionsToDisplay} questions per attempt)
+              </p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Each student attempt will randomly receive a distinct shuffle of <strong>{test.questionsToDisplay} questions</strong> sampled dynamically from this {pagination?.total || questions.length}-question bank.
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Filters */}
         <Card className="p-4">

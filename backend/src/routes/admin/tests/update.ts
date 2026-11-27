@@ -75,6 +75,9 @@ export const updateTest = catchAsync(async (req: Request, res: Response) => {
   delete data.autoSubmit;
   data.autoSubmit = true;
   data.shuffleQuestions = true;
+  if (data.questionsToDisplay !== undefined) {
+    data.questionsToDisplay = data.questionsToDisplay ? Number(data.questionsToDisplay) : null;
+  }
 
   const languageIds = data.languageIds;
   const groupIds = data.groupIds;

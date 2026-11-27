@@ -1,4 +1,5 @@
 import { buildGroupContentSnapshot } from "./contentEngine.js";
+import { getAttemptQuestions } from "../../utils/questionShuffle.js";
 
 function getRecommendationsFromGroupContent(groupContent: any) {
   if (!groupContent) return [];
@@ -162,6 +163,7 @@ export async function ensureAssessmentVersion(prismaClient: any, testId: string)
       config: {
         testId,
         assessmentType: test?.assessmentType,
+        questionsToDisplay: test?.questionsToDisplay ?? null,
         groupMappings: test?.assessmentGroupMappings || [],
         questions: test?.questions || [],
         capturedAt: new Date().toISOString(),
@@ -258,6 +260,11 @@ export async function calculateAssessmentResult(prismaClient: any, attempt: any)
 
     recommendationRules = [];
   }
+
+  // Filter questions according to attempt-specific shuffle and question bank sample (e.g. 80 out of 200 questions)
+  const questionsToDisplay = attempt.test?.questionsToDisplay ?? (version?.config as any)?.questionsToDisplay;
+  const shouldShuffle = attempt.test?.shuffleQuestions ?? true;
+  questions = getAttemptQuestions(questions, attempt.id, shouldShuffle, questionsToDisplay);
 
   for (const question of questions) {
     const answer = answersByQuestion.get(question.id);

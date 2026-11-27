@@ -22,6 +22,7 @@ import {
   Download,
   Search,
   Filter,
+  Plus,
 } from "lucide-react";
 import {
   useTenantBillingStatusQuery,
@@ -29,7 +30,17 @@ import {
   useTenantDashboardQuery,
   useCreateCheckoutMutation,
   useVerifyPaymentMutation,
+  useQuotaTopUpCheckoutMutation,
+  useVerifyQuotaTopUpMutation,
 } from "../hooks/useTenantData";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "../components/ui/dialog";
 import { useTenantAuth } from "../contexts/TenantAuthContext";
 import InvoiceReceiptModal from "../components/billing/InvoiceReceiptModal";
 import {
@@ -55,10 +66,17 @@ export default function SubscriptionBilling() {
 
   const createCheckoutMutation = useCreateCheckoutMutation();
   const verifyPaymentMutation = useVerifyPaymentMutation();
+  const quotaTopUpCheckoutMutation = useQuotaTopUpCheckoutMutation();
+  const verifyQuotaTopUpMutation = useVerifyQuotaTopUpMutation();
 
   const [billingCycle, setBillingCycle] = useState("ANNUAL");
   const [processingPlanCode, setProcessingPlanCode] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
+
+  // Quota Top-Up State
+  const [quotaModalOpen, setQuotaModalOpen] = useState(false);
+  const [selectedTopUpSeats, setSelectedTopUpSeats] = useState(100);
+  const [isPurchasingQuota, setIsPurchasingQuota] = useState(false);
 
   // Invoice Management State
   const [selectedInvoice, setSelectedInvoice] = useState(null);
@@ -301,6 +319,87 @@ export default function SubscriptionBilling() {
     }
   };
 
+  const handleTopUpQuota = async (seats) => {
+    setIsPurchasingQuota(true);
+    try {
+      toast.loading("Initializing Razorpay checkout for student quota...", { id: "topup-checkout" });
+      const checkoutRes = await quotaTopUpCheckoutMutation.mutateAsync({ seats });
+      toast.dismiss("topup-checkout");
+
+      const orderData = checkoutRes.data;
+      if (!orderData) {
+        toast.error("Failed to initialize checkout.");
+        setIsPurchasingQuota(false);
+        return;
+      }
+
+      const options = {
+        key: orderData.key,
+        amount: orderData.amount,
+        currency: orderData.currency || "INR",
+        name: institution?.name || "Institution Portal",
+        description: `Student Quota Top-Up: +${orderData.seatsPurchased} Seats`,
+        order_id: orderData.orderId,
+        prefill: {
+          name: user?.name,
+          email: user?.email,
+          contact: institution?.phone1 || user?.phone || "",
+        },
+        theme: { color: "#13538A" },
+        handler: async function (response) {
+          try {
+            toast.loading("Applying quota seats to your account...", { id: "topup-verify" });
+            await verifyQuotaTopUpMutation.mutateAsync({
+              orderId: response.razorpay_order_id,
+              paymentId: response.razorpay_payment_id,
+              signature: response.razorpay_signature,
+            });
+            toast.dismiss("topup-verify");
+            toast.success(`Success! +${orderData.seatsPurchased} student quota seats have been added!`);
+            refetchStatus();
+            refetchDashboard();
+            refetchHistory();
+            setQuotaModalOpen(false);
+          } catch (err) {
+            toast.dismiss("topup-verify");
+            toast.error(err?.response?.data?.message || "Failed to verify topup payment.");
+          } finally {
+            setIsPurchasingQuota(false);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setIsPurchasingQuota(false);
+            toast.info("Payment window closed.");
+          },
+        },
+      };
+
+      if (typeof window.Razorpay === "function") {
+        const rzp = new window.Razorpay(options);
+        rzp.open();
+      } else {
+        // Fallback for dev / mock mode
+        toast.loading("Completing test top-up...", { id: "mock-topup" });
+        await verifyQuotaTopUpMutation.mutateAsync({
+          orderId: orderData.orderId,
+          paymentId: `pay_mock_${Date.now()}`,
+          signature: "mock_sig",
+        });
+        toast.dismiss("mock-topup");
+        toast.success(`Success! +${orderData.seatsPurchased} student quota seats have been added!`);
+        refetchStatus();
+        refetchDashboard();
+        setQuotaModalOpen(false);
+        setIsPurchasingQuota(false);
+      }
+    } catch (err) {
+      toast.dismiss("topup-checkout");
+      toast.error(err?.response?.data?.message || "Checkout creation failed.");
+      setIsPurchasingQuota(false);
+    }
+  };
+
   return (
     <div className="space-y-8 pb-12">
       {/* ─── Page Header ─── */}
@@ -386,6 +485,14 @@ export default function SubscriptionBilling() {
                 <span>{seatPercentage}% of total capacity used</span>
                 <span>{(seatLimit - usedSeats).toLocaleString()} seats remaining</span>
               </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setQuotaModalOpen(true)}
+                className="w-full text-xs font-semibold gap-1.5 h-8 mt-1 border-primary/30 text-primary hover:bg-primary/5 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" /> Buy More Student Quota
+              </Button>
             </div>
 
             {/* Column 3: Instant Support & Razorpay Secure Badge */}
@@ -954,6 +1061,98 @@ export default function SubscriptionBilling() {
         isOpen={!!selectedInvoice}
         onClose={() => setSelectedInvoice(null)}
       />
+
+      {/* Student Quota Top-Up Modal */}
+      <Dialog open={quotaModalOpen} onOpenChange={setQuotaModalOpen}>
+        <DialogContent className="sm:max-w-[550px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Users className="h-5 w-5 text-primary" />
+              Purchase Additional Student Quota
+            </DialogTitle>
+            <DialogDescription>
+              Expand your institution's student capacity. Additional seats never expire during your active subscription period.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-4">
+            <div className="grid grid-cols-2 gap-3">
+              {[
+                { seats: 50, price: 2500, perSeat: 50, badge: "Starter Pack" },
+                { seats: 100, price: 4500, perSeat: 45, badge: "Popular (Save 10%)" },
+                { seats: 250, price: 10000, perSeat: 40, badge: "Save 20%" },
+                { seats: 500, price: 17500, perSeat: 35, badge: "Best Value (Save 30%)" },
+              ].map((pack) => (
+                <div
+                  key={pack.seats}
+                  onClick={() => setSelectedTopUpSeats(pack.seats)}
+                  className={`border rounded-xl p-3.5 cursor-pointer transition-all ${
+                    selectedTopUpSeats === pack.seats
+                      ? "border-primary bg-primary/5 ring-2 ring-primary/20"
+                      : "border-border hover:bg-muted/40"
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1.5">
+                    <Badge variant="outline" className="text-[10px] font-bold">
+                      {pack.badge}
+                    </Badge>
+                  </div>
+                  <p className="text-xl font-black">+{pack.seats} Seats</p>
+                  <p className="text-sm font-semibold text-primary mt-1">
+                    ₹{pack.price.toLocaleString()}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    ₹{pack.perSeat} per student
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div className="p-3 bg-muted/40 rounded-lg border text-xs text-muted-foreground space-y-1">
+              <p className="font-semibold text-foreground flex items-center gap-1.5">
+                <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                Instant Automatic Activation
+              </p>
+              <p>
+                Upon payment confirmation, your quota limit will be updated from{" "}
+                <strong>{seatLimit}</strong> to{" "}
+                <strong>{seatLimit + selectedTopUpSeats}</strong> students.
+              </p>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setQuotaModalOpen(false)}
+              disabled={isPurchasingQuota}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={() => handleTopUpQuota(selectedTopUpSeats)}
+              disabled={isPurchasingQuota}
+              className="gap-2"
+            >
+              {isPurchasingQuota ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" /> Processing...
+                </>
+              ) : (
+                `Pay ₹${(
+                  selectedTopUpSeats === 50
+                    ? 2500
+                    : selectedTopUpSeats === 100
+                    ? 4500
+                    : selectedTopUpSeats === 250
+                    ? 10000
+                    : 17500
+                ).toLocaleString()} & Add ${selectedTopUpSeats} Seats`
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

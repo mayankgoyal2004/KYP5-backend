@@ -14,8 +14,12 @@ import galleryRoutes from "./gallery/index.js";
 import settingsRoutes from "./settings/index.js";
 import testsRoutes from "./tests/index.js";
 import publicInstitutionRoutes from "./institution/index.js";
+import { getInviteExamInfo } from "../../controllers/examInvite.controller.js";
 
 const router = Router();
+
+// ─── DIRECT INVITE TEST INFO (Private Access Link) ──────
+router.get("/exam/invite/:accessCode", getInviteExamInfo);
 
 // ─── INSTITUTION PUBLIC ONBOARDING & REFERRAL VERIFICATION ────────
 router.use("/institution", publicInstitutionRoutes);

@@ -1,8 +1,9 @@
 import { Router } from "express";
 import { Request, Response, NextFunction } from "express";
 import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
 import prisma from "../../../lib/prisma.js";
-import { generateAccessToken } from "../../../lib/jwt.js";
+import { generateAccessToken, verifyAccessToken } from "../../../lib/jwt.js";
 import {
   createAuditLog,
   getRequestMeta,
@@ -25,6 +26,7 @@ import {
   sendOtpEmail,
   sendPasswordResetOtpEmail,
 } from "../../../utils/mailer.js";
+import { getSettingBoolean } from "../../../lib/settings.js";
 import logger from "../../../utils/logger.js";
 
 const router = Router();
@@ -270,7 +272,8 @@ router.post(
       throw ApiError.forbidden("Account is deactivated.");
     }
 
-    if (!user.isEmailVerified) {
+    const emailEnabled = await getSettingBoolean("email_enabled");
+    if (emailEnabled && !user.isEmailVerified) {
       throw ApiError.forbidden("Please verify your email before logging in.");
     }
 
@@ -315,7 +318,7 @@ router.post(
 
     const accessToken = generateAccessToken(
       { id: user.id, email: user.email, role: user.role.name, name: user.name },
-      "24h",
+      "7d",
     );
 
     await createAuditLog({
@@ -364,6 +367,7 @@ router.post(
       country,
       schoolInstitute,
       teacherReferrer,
+      institutionId,
     } = req.body;
     const meta = getRequestMeta(req);
 
@@ -373,15 +377,6 @@ router.post(
     let studentRole = await prisma.role.findUnique({
       where: { name: "STUDENT" },
     });
-    // if (!studentRole) {
-    //   studentRole = await prisma.role.create({
-    //     data: {
-    //       name: "STUDENT",
-    //       description: "Default role for students",
-    //       isSystem: true,
-    //     },
-    //   });
-    // }
 
     const hashedPassword = await bcrypt.hash(password, env.BCRYPT_SALT_ROUNDS);
     if (!studentRole) throw new Error("STUDENT role not found");
@@ -391,21 +386,27 @@ router.post(
     const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 mins expiry
 
     let matchedInstitutionId: string | null = null;
-    if (teacherReferrer) {
+    let matchedInstitutionName: string | null = null;
+    let matchedReferralCode: string | null = null;
+    const lookupRef = (teacherReferrer || institutionId || "").trim();
+    if (lookupRef) {
       const inst = await prisma.institution.findFirst({
         where: {
-          referralCode: {
-            equals: teacherReferrer.trim(),
-            mode: "insensitive"
-          },
-          isActive: true
-        }
+          OR: [
+            { referralCode: { equals: lookupRef, mode: "insensitive" } },
+            { id: lookupRef },
+          ],
+          isActive: true,
+        },
       });
       if (inst) {
         matchedInstitutionId = inst.id;
+        matchedInstitutionName = inst.name;
+        matchedReferralCode = inst.referralCode;
       }
     }
 
+    const emailEnabled = await getSettingBoolean("email_enabled");
     const user = await prisma.user.create({
       data: {
         name,
@@ -422,15 +423,27 @@ router.post(
         state,
         country,
 
-        schoolInstitute,
-        teacherReferrer,
+        schoolInstitute: schoolInstitute || matchedInstitutionName || null,
+        teacherReferrer: teacherReferrer || matchedReferralCode || null,
         institutionId: matchedInstitutionId,
         isActive: true,
-        isEmailVerified: false,
+        isEmailVerified: !emailEnabled,
         otp,
         otpExpiresAt,
       },
     });
+
+    // Atomically increment institution quota seat count if matched
+    if (matchedInstitutionId) {
+      try {
+        await prisma.institutionSubscription.updateMany({
+          where: { institutionId: matchedInstitutionId, status: "ACTIVE" },
+          data: { usedSeats: { increment: 1 } },
+        });
+      } catch (quotaErr) {
+        logger.error(`Failed to increment quota for institution ${matchedInstitutionId}:`, quotaErr);
+      }
+    }
 
     // Send email
     try {
@@ -464,7 +477,7 @@ router.post(
         role: "STUDENT",
         name: user.name,
       },
-      "24h",
+      "7d",
     );
 
     res.status(201).json(
@@ -545,6 +558,73 @@ router.get(
     if (!user) throw ApiError.notFound("User not found");
     res.json(ApiResponse.success(user));
   }),
+);
+
+// --- Student Token Refresh / Session Renewal ---
+router.post(
+  "/refresh",
+  catchAsync(async (req: Request, res: Response) => {
+    let token = "";
+    const authHeader = req.headers.authorization;
+    if (authHeader?.startsWith("Bearer ")) {
+      token = authHeader.split(" ")[1];
+    } else if (typeof req.body?.token === "string" && req.body.token.trim()) {
+      token = req.body.token.trim();
+    }
+
+    if (!token) throw ApiError.unauthorized("No token provided");
+
+    let userId: string | null = null;
+
+    try {
+      const decoded = verifyAccessToken(token);
+      userId = decoded.id;
+    } catch (err: any) {
+      // If token expired, allow renewal within a 14-day grace window
+      const decodedUnverified = jwt.decode(token) as any;
+      if (decodedUnverified?.id && decodedUnverified?.exp) {
+        const expiredSecondsAgo = Date.now() / 1000 - decodedUnverified.exp;
+        // 14 days grace period for seamless student renewal
+        if (expiredSecondsAgo < 14 * 24 * 3600) {
+          userId = decodedUnverified.id;
+        }
+      }
+    }
+
+    if (!userId) {
+      throw ApiError.unauthorized("Session expired. Please log in again.");
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      include: { role: { select: { name: true } } },
+    });
+
+    if (!user || !user.isActive || user.isDeleted) {
+      throw ApiError.unauthorized("User account deactivated or not found.");
+    }
+
+    const newAccessToken = generateAccessToken(
+      { id: user.id, email: user.email, role: user.role.name, name: user.name },
+      "7d"
+    );
+
+    res.json(
+      ApiResponse.success(
+        {
+          accessToken: newAccessToken,
+          user: {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            role: user.role.name,
+            avatar: user.avatar,
+          },
+        },
+        "Token renewed successfully"
+      )
+    );
+  })
 );
 
 // --- Update Profile ---

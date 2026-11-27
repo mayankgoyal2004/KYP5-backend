@@ -52,6 +52,7 @@ import {
   List,
   Target,
   FileText,
+  Shuffle,
 } from "lucide-react";
 import { format } from "date-fns";
 import { useNavigate } from "react-router-dom";
@@ -240,10 +241,23 @@ export default function TestsPage() {
                     <div className="space-y-1">
                       <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Questions</p>
                       <div className="flex items-center gap-1.5 text-xs font-medium text-blue-600">
-                        <FileText className="h-3.5 w-3.5 shrink-0" />
-                        {test.totalQuestions 
-                          ? `${test._count?.questions || 0} / ${test.totalQuestions}`
-                          : `${test._count?.questions || 0} Questions`}
+                        {test.questionsToDisplay && test.questionsToDisplay < (test._count?.questions || 0) ? (
+                          <Shuffle className="h-3.5 w-3.5 shrink-0 text-purple-600" />
+                        ) : (
+                          <FileText className="h-3.5 w-3.5 shrink-0" />
+                        )}
+                        {test.questionsToDisplay && test.questionsToDisplay < (test._count?.questions || 0) ? (
+                          <span title={`Question Pool: ${test.questionsToDisplay} randomly selected from ${test._count?.questions || 0} bank questions`}>
+                            {test.questionsToDisplay}{" "}
+                            <span className="text-[10px] text-muted-foreground font-normal">
+                              / {test._count?.questions || 0} (Pool)
+                            </span>
+                          </span>
+                        ) : test.totalQuestions ? (
+                          `${test._count?.questions || 0} / ${test.totalQuestions}`
+                        ) : (
+                          `${test._count?.questions || 0} Questions`
+                        )}
                       </div>
                     </div>
                     <div className="space-y-1">
@@ -324,9 +338,18 @@ export default function TestsPage() {
                           <div className="flex items-center gap-2">
                             <span className="text-muted-foreground w-12">Ques:</span>
                             <span className="font-semibold text-blue-600">
-                              {test.totalQuestions
-                                ? `${test._count?.questions || 0} / ${test.totalQuestions}`
-                                : `${test._count?.questions || 0}`}
+                              {test.questionsToDisplay && test.questionsToDisplay < (test._count?.questions || 0) ? (
+                                <span>
+                                  {test.questionsToDisplay}{" "}
+                                  <span className="text-[9px] text-muted-foreground font-normal">
+                                    / {test._count?.questions || 0} (Pool)
+                                  </span>
+                                </span>
+                              ) : test.totalQuestions ? (
+                                `${test._count?.questions || 0} / ${test.totalQuestions}`
+                              ) : (
+                                `${test._count?.questions || 0}`
+                              )}
                             </span>
                           </div>
                           <div className="flex items-center gap-2">
