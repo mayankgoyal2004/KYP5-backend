@@ -37,6 +37,7 @@ import {
   Layers,
   Building2,
   CreditCard,
+  Headphones,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -75,6 +76,7 @@ export function Sidebar({ collapsed, setCollapsed }: SidebarProps) {
 
   const navItems = [
     { label: "Dashboard", icon: LayoutDashboard, href: "/dashboard" },
+    { label: "Live Support Desk", icon: Headphones, href: "/support-desk" },
 
     {
       label: "Tests",

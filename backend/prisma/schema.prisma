@@ -143,6 +143,8 @@ model User {
   contactMessages       ContactMessage[]
   permissions           UserPermission[]
   memberships           InstitutionMembership[]
+  assignedSupportTickets SupportTicket[]   @relation("AssignedSupportTickets")
+  sentSupportMessages    SupportMessage[]  @relation("SentSupportMessages")
 
   @@index([roleId])
   @@index([isActive])
@@ -1112,6 +1114,7 @@ model Institution {
   tests               Test[]
   quotaTopUpOrders    QuotaTopUpOrder[]
   institutionTestInvites InstitutionTestInvite[]
+  supportTickets      SupportTicket[]
 
   @@index([isActive])
   @@index([referralCode])
@@ -1138,6 +1141,52 @@ model InstitutionTestInvite {
   @@index([testId])
   @@map("institution_test_invites")
 }
+
+model SupportTicket {
+  id                 String           @id @default(cuid())
+  institutionId      String
+  subject            String           @default("Priority Live Support")
+  status             String           @default("OPEN") // OPEN | IN_PROGRESS | RESOLVED
+  priority           String           @default("MEDIUM") // LOW | MEDIUM | HIGH | URGENT
+  assignedAdminId    String?
+  lastMessageAt      DateTime         @default(now())
+  lastMessageText    String?
+  unreadSuperAdmin   Int              @default(0)
+  unreadInstitution  Int              @default(0)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  institution        Institution      @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  assignedAdmin      User?            @relation("AssignedSupportTickets", fields: [assignedAdminId], references: [id], onDelete: SetNull)
+  messages           SupportMessage[]
+
+  @@index([institutionId])
+  @@index([status])
+  @@index([priority])
+  @@index([lastMessageAt])
+  @@map("support_tickets")
+}
+
+model SupportMessage {
+  id             String        @id @default(cuid())
+  ticketId       String
+  senderType     String        // "SUPER_ADMIN" | "INSTITUTE_ADMIN" | "SYSTEM"
+  senderId       String?
+  senderName     String
+  message        String        @db.Text
+  attachmentUrl  String?
+  attachmentName String?
+  isRead         Boolean       @default(false)
+  createdAt      DateTime      @default(now())
+
+  ticket         SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  sender         User?         @relation("SentSupportMessages", fields: [senderId], references: [id], onDelete: SetNull)
+
+  @@index([ticketId])
+  @@index([createdAt])
+  @@map("support_messages")
+}
+
 
 
 

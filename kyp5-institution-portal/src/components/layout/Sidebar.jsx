@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Building2,
   FileQuestion,
+  Headphones,
 } from "lucide-react";
 import { Button } from "../ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
@@ -54,6 +55,15 @@ export function Sidebar({ collapsed, setCollapsed }) {
 
   const navItems = [
     { label: "Dashboard", icon: LayoutDashboard, href: "/" },
+    {
+      label: "Live Support Desk",
+      icon: Headphones,
+      href: "/support",
+      onClick: (e) => {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent("open-institution-support"));
+      },
+    },
   ];
 
   const assessmentItems = [
@@ -104,7 +114,9 @@ export function Sidebar({ collapsed, setCollapsed }) {
       return (
         <Tooltip key={item.href}>
           <TooltipTrigger asChild>
-            <Link to={item.href}>{content}</Link>
+            <Link to={item.href} onClick={item.onClick}>
+              {content}
+            </Link>
           </TooltipTrigger>
           <TooltipContent
             side="right"
@@ -118,7 +130,7 @@ export function Sidebar({ collapsed, setCollapsed }) {
     }
 
     return (
-      <Link key={item.href} to={item.href}>
+      <Link key={item.href} to={item.href} onClick={item.onClick}>
         {content}
       </Link>
     );

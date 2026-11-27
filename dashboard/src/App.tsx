@@ -60,6 +60,7 @@ import InstitutionForm from "./pages/institutions/InstitutionForm";
 import InstitutionSubscriptionsPage from "./pages/institutions/InstitutionSubscriptionsPage";
 import StudentCounselingWorkspace from "./pages/institutions/StudentCounselingWorkspace";
 import ExamInvitePage from "./pages/exam/ExamInvitePage";
+import LiveSupportCenterPage from "./pages/support/LiveSupportCenterPage";
 
 function AppRouter() {
   return (
@@ -89,6 +90,16 @@ function AppRouter() {
         element={
           <ProtectedRoute>
             <Dashboard />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Live Support Desk for Institutions */}
+      <Route
+        path="/support-desk"
+        element={
+          <ProtectedRoute>
+            <LiveSupportCenterPage />
           </ProtectedRoute>
         }
       />

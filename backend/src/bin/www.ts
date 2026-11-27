@@ -1,6 +1,7 @@
 #!/usr/bin/env tsx
 import app from "../app.js";
 import http from "http";
+import { initSocket } from "../lib/socket.js";
 import {
   startExamAttemptTimeoutScheduler,
   stopExamAttemptTimeoutScheduler,
@@ -20,6 +21,11 @@ app.set("port", port);
  * Create HTTP server.
  */
 const server = http.createServer(app);
+
+/**
+ * Initialize real-time Socket.IO communication
+ */
+initSocket(server);
 
 /**
  * Listen on provided port, on all network interfaces.

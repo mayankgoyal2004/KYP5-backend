@@ -47,10 +47,16 @@ import {
   bulkUploadTenantTestQuestions,
   getTenantAssessmentGroups,
 } from "../../controllers/institutionTests.controller.js";
+import {
+  getInstitutionTicket,
+  sendInstitutionMessage,
+  resolveInstitutionTicket,
+} from "../../controllers/support.controller.js";
 import { createUploader } from "../../lib/upload.js";
 import authRoutes from "./auth.js";
 
 const logoUploader = createUploader("institutions");
+const attachmentUploader = createUploader("attachments");
 const router = Router();
 
 // Public auth routes for institution portal (login, logout, session me, change password)
@@ -114,5 +120,27 @@ router.post("/tests/:testId/questions/bulk-upload", bulkUploadTenantTestQuestion
 router.get("/profile", getTenantProfile);
 router.put("/profile", updateTenantProfile);
 router.post("/profile/logo", logoUploader.single("logoFile"), uploadTenantLogo);
+
+// 8. Priority Live Support Desk
+router.get("/support/ticket", getInstitutionTicket);
+router.post("/support/messages", sendInstitutionMessage);
+router.post("/support/resolve", resolveInstitutionTicket);
+router.post("/support/upload", attachmentUploader.single("file"), (req, res) => {
+  if (!req.file) {
+    res.status(400).json({ success: false, message: "No file uploaded" });
+    return;
+  }
+  const fileUrl = `/uploads/attachments/${req.file.filename}`;
+  res.json({
+    success: true,
+    data: {
+      url: fileUrl,
+      filename: req.file.filename,
+      originalName: req.file.originalname,
+      size: req.file.size,
+      mimetype: req.file.mimetype,
+    },
+  });
+});
 
 export default router;

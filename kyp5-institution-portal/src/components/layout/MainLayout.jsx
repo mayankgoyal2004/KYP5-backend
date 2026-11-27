@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Sidebar } from "./Sidebar";
 import { Header } from "./Header";
+import { InstitutionLiveSupportWidget } from "../support/InstitutionLiveSupportWidget";
 import { cn } from "../../lib/utils";
 import { motion } from "framer-motion";
 import { useSystemSettings } from "../../contexts/SettingsContext";
@@ -37,6 +38,9 @@ export function MainLayout({ children, title = "Dashboard" }) {
           © {new Date().getFullYear()} {settings.brand_footer_text || settings.org_name || "KYP-5 Institutional Career Assessment Platform"}. All rights reserved.
         </footer>
       </div>
+
+      {/* Floating Priority Live Support Desk */}
+      <InstitutionLiveSupportWidget />
     </div>
   );
 }

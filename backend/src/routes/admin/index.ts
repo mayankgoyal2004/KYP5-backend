@@ -34,6 +34,7 @@ import assignmentOptionScores from "./assessment-option-scores/index.js";
 import institutionsRoutes from "./institutions/index.js";
 import billingRoutes from "./billing/index.js";
 import subscriptionsRoutes from "./subscriptions/index.js";
+import supportRoutes from "./support/index.js";
 import { getAdminInvoicePrintHtml } from "../../controllers/adminSubscriptions.controller.js";
 
 const router = Router();
@@ -50,6 +51,7 @@ router.use("/billing", billingRoutes);
 
 // Core
 router.use("/dashboard", dashboardRoutes);
+router.use("/support", supportRoutes);
 router.use("/users", userRoutes);
 router.use("/students", studentsRoutes);
 router.use("/permissions", permissionRoutes);

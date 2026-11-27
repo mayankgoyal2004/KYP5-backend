@@ -13,6 +13,7 @@ import StudentCounseling from "./pages/StudentCounseling";
 import StaffManagement from "./pages/StaffManagement";
 import SubscriptionBilling from "./pages/SubscriptionBilling";
 import InstitutionProfile from "./pages/InstitutionProfile";
+import InstitutionSupportPage from "./pages/InstitutionSupportPage";
 import InstitutionTests from "./pages/InstitutionTests";
 import InstitutionTestForm from "./pages/InstitutionTestForm";
 import InstitutionTestQuestions from "./pages/InstitutionTestQuestions";
@@ -147,6 +148,16 @@ function AppRouter() {
           <ProtectedRoute>
             <MainLayout title="Institution Profile & Branding">
               <InstitutionProfile />
+            </MainLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/support"
+        element={
+          <ProtectedRoute>
+            <MainLayout title="Priority Live Support Desk">
+              <InstitutionSupportPage />
             </MainLayout>
           </ProtectedRoute>
         }
