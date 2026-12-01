@@ -4,577 +4,1469 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{{test.title}} - {{student.name}}</title>
-
-    <!-- Google Font -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
-
     <style>
-      {{{css}}}
+      :root {
+        --cream: #F5F1E8;
+        --forest: #153D32;
+        --forest-mid: #39765D;
+        --sage: #E7EDE2;
+        --sage-border: #D4DDD0;
+        --gold: #B68D40;
+        --gold-bg: #F4E6C8;
+        --ink: #1D2B26;
+        --muted: #5C6B66;
+        --card-bg: #FFFFFF;
+        --card-border: #E4E0D6;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html, body {
+        background: #E8E3D9;
+        color: var(--ink);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        font-size: 13px;
+        line-height: 1.5;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      .serif {
+        font-family: Georgia, "Times New Roman", Cambria, serif;
+      }
+
+      .report-page {
+        width: 210mm;
+        height: 297mm;
+        background: var(--cream);
+        margin: 0 auto 24px auto;
+        padding: 13mm 15mm 13mm 15mm;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        page-break-after: always;
+        page-break-inside: avoid;
+      }
+
+      .report-page:last-child {
+        page-break-after: auto;
+      }
+
+      @media print {
+        html, body {
+          background: var(--cream) !important;
+          margin: 0 !important;
+          padding: 0 !important;
+        }
+        .report-page {
+          margin: 0 !important;
+          width: 210mm !important;
+          height: 297mm !important;
+          box-shadow: none !important;
+        }
+        @page {
+          size: A4 portrait;
+          margin: 0 !important;
+        }
+      }
+
+      /* ─── Top Header & Bottom Footer ─── */
+      .page-topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 8px;
+        border-bottom: 1px solid #C5CFC8;
+        margin-bottom: 18px;
+        flex-shrink: 0;
+      }
+
+      .brand-lockup {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .kyp-mark {
+        width: 22px;
+        height: 22px;
+        border-radius: 999px;
+        border: 2.5px solid var(--forest);
+        position: relative;
+        display: inline-block;
+      }
+
+      .kyp-mark::after {
+        content: "";
+        position: absolute;
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        background: var(--forest);
+        top: 2px;
+        right: 2px;
+      }
+
+      .brand-name {
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 17px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        color: var(--forest);
+      }
+
+      .inst-logo-mini {
+        height: 22px;
+        max-width: 90px;
+        object-fit: contain;
+        border-radius: 3px;
+      }
+
+      .topbar-right {
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .page-footer {
+        margin-top: auto;
+        padding-top: 8px;
+        border-top: 1px solid #D8D3C8;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 9px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+        flex-shrink: 0;
+      }
+
+      /* ─── Shared Typography ─── */
+      .eyebrow {
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--forest-mid);
+        margin-bottom: 6px;
+      }
+
+      .page-h1 {
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 32px;
+        font-weight: 700;
+        line-height: 1.12;
+        color: var(--forest);
+        margin-bottom: 6px;
+      }
+
+      .cover-h1 {
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 42px;
+        font-weight: 700;
+        line-height: 1.08;
+        color: var(--forest);
+        margin-bottom: 8px;
+      }
+
+      .page-subtitle {
+        font-size: 13px;
+        color: var(--muted);
+        margin-bottom: 18px;
+      }
+
+      .section-label {
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--forest-mid);
+        margin-bottom: 8px;
+      }
+
+      /* ─── Page 1: Cover ─── */
+      .cover-illustration {
+        width: 100%;
+        border-radius: 10px;
+        overflow: hidden;
+        margin: 14px 0 22px 0;
+        background: var(--sage);
+      }
+
+      .cover-illustration img {
+        width: 100%;
+        height: auto;
+        display: block;
+      }
+
+      .cover-meta-band {
+        border-top: 1px solid #C5CFC8;
+        border-bottom: 1px solid #C5CFC8;
+        padding: 16px 0;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+        margin-bottom: 18px;
+      }
+
+      .cover-meta-label {
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--forest-mid);
+        margin-bottom: 4px;
+      }
+
+      .cover-student-name {
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 26px;
+        font-weight: 700;
+        color: var(--forest);
+        line-height: 1.15;
+      }
+
+      .cover-eval-id {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--ink);
+        margin-top: 4px;
+        word-break: break-all;
+      }
+
+      .cover-contact {
+        font-size: 11.5px;
+        color: var(--ink);
+        line-height: 1.7;
+      }
+
+      .cover-contact strong {
+        color: var(--forest);
+      }
+
+      /* ─── Page 2: Profile ─── */
+      .evaluatee-banner {
+        background: var(--forest);
+        color: #FFFFFF;
+        padding: 16px 20px;
+        border-radius: 6px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin-bottom: 16px;
+      }
+
+      .evaluatee-avatar {
+        width: 46px;
+        height: 46px;
+        border-radius: 999px;
+        background: var(--forest-mid);
+        border: 1.5px solid rgba(255, 255, 255, 0.28);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 22px;
+        font-weight: 700;
+        color: #FFFFFF;
+        flex-shrink: 0;
+      }
+
+      .evaluatee-kicker {
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #D4B475;
+        margin-bottom: 2px;
+      }
+
+      .evaluatee-name {
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 23px;
+        font-weight: 700;
+        color: #FFFFFF;
+      }
+
+      .profile-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 16px;
+      }
+
+      .profile-table tr {
+        border-bottom: 1px solid #DFDAD0;
+      }
+
+      .profile-table td {
+        padding: 9px 4px;
+        font-size: 12px;
+        vertical-align: top;
+      }
+
+      .profile-table td.p-label {
+        width: 34%;
+        color: var(--muted);
+        font-weight: 500;
+      }
+
+      .profile-table td.p-value {
+        color: var(--ink);
+        font-weight: 500;
+      }
+
+      .gold-callout {
+        background: var(--gold-bg);
+        border-radius: 4px;
+        padding: 11px 14px;
+        font-size: 11px;
+        color: #463A22;
+        margin-bottom: 18px;
+        line-height: 1.45;
+      }
+
+      .gold-callout strong {
+        color: #2B2110;
+      }
+
+      .disclaimer-box {
+        font-size: 10.8px;
+        color: var(--ink);
+        line-height: 1.55;
+      }
+
+      /* ─── Page 3: About ─── */
+      .about-illustration {
+        background: var(--sage);
+        border-radius: 10px;
+        padding: 18px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        margin-bottom: 18px;
+      }
+
+      .about-illustration img {
+        width: 82%;
+        max-height: 175px;
+        object-fit: contain;
+        display: block;
+      }
+
+      .body-copy {
+        font-size: 12.2px;
+        color: var(--ink);
+        line-height: 1.6;
+        margin-bottom: 18px;
+      }
+
+      .dimensions-grid {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 10px;
+        margin-bottom: 18px;
+      }
+
+      .dimension-card {
+        background: var(--card-bg);
+        border: 1px solid var(--card-border);
+        border-radius: 8px;
+        padding: 14px 8px;
+        text-align: center;
+      }
+
+      .dimension-icon {
+        width: 28px;
+        height: 28px;
+        margin: 0 auto 8px auto;
+        display: block;
+      }
+
+      .dimension-title {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: var(--forest);
+      }
+
+      .sage-callout {
+        background: var(--sage);
+        border-radius: 6px;
+        padding: 16px 18px;
+      }
+
+      .sage-callout h3 {
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--forest);
+        margin-bottom: 6px;
+      }
+
+      .sage-callout p {
+        font-size: 11.5px;
+        color: var(--ink);
+        line-height: 1.55;
+      }
+
+      /* ─── Page 4: Assessment / Why Stream Choice Matters ─── */
+      .quote-banner {
+        background: var(--forest);
+        color: #FFFFFF;
+        padding: 18px 22px;
+        border-radius: 4px;
+        margin-bottom: 16px;
+      }
+
+      .quote-text {
+        font-family: Georgia, "Times New Roman", serif;
+        font-style: italic;
+        font-size: 13.5px;
+        line-height: 1.55;
+        color: #F8F6F0;
+        position: relative;
+        padding-left: 22px;
+      }
+
+      .quote-mark {
+        position: absolute;
+        left: 0;
+        top: -2px;
+        font-size: 24px;
+        color: #D4A853;
+        font-style: normal;
+        line-height: 1;
+      }
+
+      .quote-author {
+        margin-top: 8px;
+        padding-left: 22px;
+        font-size: 10.5px;
+        color: #C7D4CE;
+      }
+
+      .influences-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-bottom: 18px;
+      }
+
+      .influence-card {
+        background: var(--card-bg);
+        border: 1px solid var(--card-border);
+        border-radius: 8px;
+        padding: 12px 14px;
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+      }
+
+      .num-badge {
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--forest-mid);
+        min-width: 18px;
+        margin-top: 1px;
+      }
+
+      .influence-title {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--ink);
+        margin-bottom: 2px;
+      }
+
+      .influence-sub {
+        font-size: 10.5px;
+        color: var(--muted);
+      }
+
+      .intrinsic-diagram {
+        margin-top: 4px;
+      }
+
+      .intrinsic-cards {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+      }
+
+      .intrinsic-box {
+        padding: 14px 12px;
+        text-align: center;
+        border-radius: 3px;
+      }
+
+      .intrinsic-box.gold {
+        background: var(--gold-bg);
+      }
+
+      .intrinsic-box.sage {
+        background: var(--sage);
+      }
+
+      .intrinsic-box h4 {
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--forest);
+        margin-bottom: 3px;
+      }
+
+      .intrinsic-box p {
+        font-size: 10.5px;
+        color: var(--muted);
+      }
+
+      .connector-wrap {
+        position: relative;
+        height: 26px;
+        width: 68%;
+        margin: 0 auto;
+      }
+
+      .connector-horizontal {
+        position: absolute;
+        top: 12px;
+        left: 0;
+        right: 0;
+        height: 1.5px;
+        background: var(--gold);
+      }
+
+      .connector-left, .connector-mid, .connector-right {
+        position: absolute;
+        top: 0;
+        width: 1.5px;
+        height: 12px;
+        background: var(--gold);
+      }
+
+      .connector-left { left: 0; }
+      .connector-mid { left: 50%; transform: translateX(-50%); height: 26px; }
+      .connector-right { right: 0; }
+
+      .choice-pill {
+        background: var(--forest);
+        color: #FFFFFF;
+        width: 220px;
+        margin: 0 auto;
+        padding: 11px 16px;
+        text-align: center;
+        font-size: 13px;
+        font-weight: 700;
+        border-radius: 3px;
+      }
+
+      /* ─── Page 5: Approach ─── */
+      .approach-callout {
+        background: var(--gold-bg);
+        border-radius: 4px;
+        padding: 16px 18px;
+        display: flex;
+        align-items: flex-start;
+        gap: 14px;
+        margin-bottom: 16px;
+      }
+
+      .approach-callout img {
+        width: 28px;
+        height: 28px;
+        flex-shrink: 0;
+        margin-top: 2px;
+      }
+
+      .approach-callout h3 {
+        font-size: 15.5px;
+        font-weight: 700;
+        color: var(--forest);
+        margin-bottom: 4px;
+      }
+
+      .approach-callout p {
+        font-size: 11.5px;
+        color: var(--ink);
+        line-height: 1.5;
+      }
+
+      .frameworks-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-bottom: 18px;
+      }
+
+      .framework-row {
+        background: var(--card-bg);
+        border: 1px solid var(--card-border);
+        border-radius: 8px;
+        padding: 12px 14px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .circle-num {
+        width: 28px;
+        height: 28px;
+        border-radius: 999px;
+        background: var(--sage);
+        color: var(--forest-mid);
+        font-size: 10.5px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+
+      .framework-title {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--ink);
+      }
+
+      .framework-author {
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      .muted-footnote {
+        font-size: 10.5px;
+        color: var(--muted);
+        line-height: 1.5;
+      }
+
+      /* ─── Page 6: Career Domains ─── */
+      .clusters-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+        margin-bottom: 12px;
+      }
+
+      .cluster-card {
+        background: var(--card-bg);
+        border: 1px solid var(--card-border);
+        border-radius: 6px;
+        overflow: hidden;
+        page-break-inside: avoid;
+      }
+
+      .cluster-head {
+        padding: 8px 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12.5px;
+        font-weight: 700;
+      }
+
+      .cluster-head.primary {
+        background: var(--forest);
+        color: #FFFFFF;
+      }
+
+      .cluster-head.secondary {
+        background: var(--sage);
+        color: var(--forest);
+      }
+
+      .cluster-head img {
+        width: 17px;
+        height: 17px;
+        object-fit: contain;
+        flex-shrink: 0;
+      }
+
+      .cluster-head.primary img {
+        filter: brightness(0) invert(1);
+      }
+
+      .cluster-rows {
+        padding: 2px 12px;
+      }
+
+      .cluster-row {
+        display: flex;
+        align-items: flex-start;
+        padding: 6px 0;
+        border-bottom: 1px solid #F0EDE5;
+        font-size: 11px;
+      }
+
+      .cluster-row:last-child {
+        border-bottom: none;
+      }
+
+      .cluster-career-name {
+        width: 28%;
+        font-weight: 700;
+        color: var(--ink);
+        padding-right: 10px;
+      }
+
+      .cluster-career-desc {
+        width: 72%;
+        color: var(--muted);
+      }
+
+      /* ─── Page 7: Results ─── */
+      .result-hero {
+        background: var(--forest);
+        color: #FFFFFF;
+        padding: 22px 24px;
+        border-radius: 4px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        margin-bottom: 20px;
+      }
+
+      .result-hero-pct {
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 40px;
+        font-weight: 700;
+        line-height: 1.05;
+        color: #FFFFFF;
+      }
+
+      .result-hero-group {
+        font-size: 14px;
+        font-weight: 700;
+        color: #FFFFFF;
+        margin-top: 6px;
+      }
+
+      .result-hero-desc {
+        font-size: 12px;
+        color: #D7E2DD;
+        max-width: 240px;
+        line-height: 1.5;
+      }
+
+      .bars-list {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        margin-bottom: 22px;
+      }
+
+      .bar-row-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        margin-bottom: 5px;
+        font-size: 12px;
+      }
+
+      .bar-row-name {
+        font-weight: 700;
+        color: var(--ink);
+      }
+
+      .bar-row-pct {
+        font-weight: 600;
+        color: var(--ink);
+      }
+
+      .bar-track {
+        width: 100%;
+        height: 13px;
+        background: var(--sage);
+        border-radius: 3px;
+        overflow: hidden;
+      }
+
+      .bar-fill {
+        height: 100%;
+        border-radius: 3px;
+      }
+
+      .recommended-cluster-banner {
+        background: var(--forest);
+        color: #FFFFFF;
+        padding: 16px 20px;
+        border-radius: 4px;
+        margin-bottom: 18px;
+      }
+
+      .rc-kicker {
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #D4B475;
+        margin-bottom: 4px;
+      }
+
+      .rc-title {
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 20px;
+        font-weight: 700;
+        color: #FFFFFF;
+        margin-bottom: 4px;
+      }
+
+      .rc-sub {
+        font-size: 11.5px;
+        color: #D7E2DD;
+      }
+
+      /* ─── Page 8: Recommendation ─── */
+      .rec-hero-card {
+        background: var(--forest);
+        color: #FFFFFF;
+        padding: 18px 20px;
+        border-radius: 4px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 16px;
+      }
+
+      .rec-hero-kicker {
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #D4B475;
+        margin-bottom: 4px;
+      }
+
+      .rec-hero-title {
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 26px;
+        font-weight: 700;
+        color: #FFFFFF;
+        margin-bottom: 4px;
+      }
+
+      .rec-hero-sub {
+        font-size: 11.5px;
+        color: #D7E2DD;
+      }
+
+      .rec-hero-badge {
+        width: 136px;
+        height: 76px;
+        background: var(--sage);
+        border-radius: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+
+      .rec-hero-badge img {
+        width: 58px;
+        height: 58px;
+        object-fit: contain;
+      }
+
+      .career-options-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-bottom: 16px;
+      }
+
+      .career-option-card {
+        background: var(--card-bg);
+        border: 1px solid var(--card-border);
+        border-radius: 8px;
+        padding: 12px 14px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .career-icon-box {
+        width: 34px;
+        height: 34px;
+        border-radius: 6px;
+        background: var(--sage);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+
+      .career-icon-box img {
+        width: 20px;
+        height: 20px;
+        object-fit: contain;
+      }
+
+      .career-opt-title {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--ink);
+        margin-bottom: 2px;
+      }
+
+      .career-opt-desc {
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      .counselor-cta {
+        background: var(--gold-bg);
+        border-radius: 4px;
+        padding: 16px 18px;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        margin-top: 10px;
+      }
+
+      .counselor-cta h4 {
+        font-size: 13.5px;
+        font-weight: 700;
+        color: var(--forest);
+        margin-bottom: 4px;
+      }
+
+      .counselor-cta p {
+        font-size: 11px;
+        color: var(--ink);
+        line-height: 1.55;
+      }
+
+      .team-signoff {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: var(--forest-mid);
+      }
     </style>
   </head>
 
   <body>
-    <!-- Page 1 -->
-    <section class="report-page cover-page">
-      <img src="{{bgKyo5Base64}}" class="cover-image" alt="" />
-
-      <div class="cover-overlay">
-        <!-- Top Header -->
-        <div class="cover-header">
-          <div class="course-title">{{branding.coverTitle}}</div>
-
-          <img src="{{branding.logoBase64}}" class="top-logo" alt="" />
+    <!-- ═══ PAGE 1: COVER ══════════════════════════════════════════════════ -->
+    <section class="report-page">
+      <div class="page-topbar">
+        <div class="brand-lockup">
+          <span class="kyp-mark"></span>
+          <span class="brand-name">KYP5</span>
+          {{#if branding.hasCustomInstitutionLogo}}
+          <img src="{{branding.logoBase64}}" class="inst-logo-mini" alt="" />
+          {{/if}}
         </div>
+        <div class="topbar-right">{{test.title}}</div>
+      </div>
 
-        <!-- Student Info -->
-        <div class="student-strip">
+      <div class="eyebrow">YOUR VOYAGE. OUR BEACON.</div>
+      <h1 class="cover-h1">{{branding.coverTitle}}</h1>
+      <p class="page-subtitle">{{branding.coverSubtitle}}</p>
+
+      <div class="cover-illustration">
+        <img src="{{svgs.studentJourney}}" alt="Student Journey" />
+      </div>
+
+      <div class="cover-meta-band">
+        <div>
+          <div class="cover-meta-label">PREPARED FOR</div>
+          <div class="cover-student-name">{{student.name}}</div>
+        </div>
+        <div>
+          <div class="cover-meta-label">EVALUATION NO.</div>
+          <div class="cover-eval-id">{{attempt.id}}</div>
+        </div>
+      </div>
+
+      <div class="cover-contact">
+        <strong>{{branding.phone1}} &nbsp;|&nbsp; {{branding.phone2}}</strong><br />
+        <span>{{branding.email}}</span>
+      </div>
+
+      <div class="page-footer">
+        <span>KYP5 / {{branding.coverTitleUpper}}</span>
+        <span>CONFIDENTIAL</span>
+        <span>01 / 08</span>
+      </div>
+    </section>
+
+    <!-- ═══ PAGE 2: PERSONAL INFORMATION ═══════════════════════════════════ -->
+    <section class="report-page">
+      <div class="page-topbar">
+        <div class="brand-lockup">
+          <span class="kyp-mark"></span>
+          <span class="brand-name">KYP5</span>
+        </div>
+        <div class="topbar-right">01 / PROFILE</div>
+      </div>
+
+      <h1 class="page-h1">Personal information</h1>
+      <p class="page-subtitle">Evaluation details as recorded in the original assessment.</p>
+
+      <div class="evaluatee-banner">
+        <div class="evaluatee-avatar">{{student.initial}}</div>
+        <div>
+          <div class="evaluatee-kicker">EVALUATEE</div>
+          <div class="evaluatee-name">{{student.name}}</div>
+        </div>
+      </div>
+
+      <table class="profile-table">
+        <tr>
+          <td class="p-label">Gender</td>
+          <td class="p-value">{{student.gender}}</td>
+        </tr>
+        <tr>
+          <td class="p-label">Father’s name</td>
+          <td class="p-value">{{student.fatherName}}</td>
+        </tr>
+        <tr>
+          <td class="p-label">Mother’s name</td>
+          <td class="p-value">{{student.motherName}}</td>
+        </tr>
+        <tr>
+          <td class="p-label">Address</td>
+          <td class="p-value">{{student.address}}</td>
+        </tr>
+        <tr>
+          <td class="p-label">Date of birth</td>
+          <td class="p-value">{{student.dateOfBirth}}</td>
+        </tr>
+        <tr>
+          <td class="p-label">Email</td>
+          <td class="p-value">{{student.email}}</td>
+        </tr>
+        <tr>
+          <td class="p-label">Contact no.</td>
+          <td class="p-value">{{student.phone}}</td>
+        </tr>
+        <tr>
+          <td class="p-label">School code (if any)</td>
+          <td class="p-value">{{student.schoolCode}}</td>
+        </tr>
+      </table>
+
+      <div class="gold-callout">
+        <strong>Data check:</strong> Verify the recorded date of birth and address before issuing this report; both are retained as supplied.
+      </div>
+
+      <div class="section-label">CONFIDENTIALITY &amp; DISCLAIMER</div>
+      <p class="disclaimer-box">{{template.disclaimerText}}</p>
+
+      <div class="page-footer">
+        <span>KYP5 / {{branding.coverTitleUpper}}</span>
+        <span>CONFIDENTIAL</span>
+        <span>02 / 08</span>
+      </div>
+    </section>
+
+    <!-- ═══ PAGE 3: ABOUT KYP5 ═════════════════════════════════════════════ -->
+    <section class="report-page">
+      <div class="page-topbar">
+        <div class="brand-lockup">
+          <span class="kyp-mark"></span>
+          <span class="brand-name">KYP5</span>
+        </div>
+        <div class="topbar-right">02 / ABOUT</div>
+      </div>
+
+      <h1 class="page-h1">Know your potential</h1>
+      <p class="page-subtitle">KYP5 is a destination for self-discovery and personal growth.</p>
+
+      <div class="about-illustration">
+        <img src="{{svgs.guidedLearning}}" alt="Guided Learning" />
+      </div>
+
+      <p class="body-copy">{{template.aboutUsContent}}</p>
+
+      <div class="section-label">THE FIVE DIMENSIONS OF KYP5</div>
+      <div class="dimensions-grid">
+        <div class="dimension-card">
+          <img src="{{svgs.spark}}" class="dimension-icon" alt="Power" />
+          <div class="dimension-title">Power</div>
+        </div>
+        <div class="dimension-card">
+          <img src="{{svgs.compass}}" class="dimension-icon" alt="Potential" />
+          <div class="dimension-title">Potential</div>
+        </div>
+        <div class="dimension-card">
+          <img src="{{svgs.person}}" class="dimension-icon" alt="Personality" />
+          <div class="dimension-title">Personality</div>
+        </div>
+        <div class="dimension-card">
+          <img src="{{svgs.flag}}" class="dimension-icon" alt="Purpose" />
+          <div class="dimension-title">Purpose</div>
+        </div>
+        <div class="dimension-card">
+          <img src="{{svgs.book}}" class="dimension-icon" alt="Path" />
+          <div class="dimension-title">Path</div>
+        </div>
+      </div>
+
+      <div class="sage-callout">
+        <h3>A holistic, individual approach</h3>
+        <p>
+          KYP5 describes its approach as tailored to individual needs, combining assessment methods and personalized strategies to help people understand their core attributes and build a path forward.
+        </p>
+      </div>
+
+      <div class="page-footer">
+        <span>KYP5 / {{branding.coverTitleUpper}}</span>
+        <span>CONFIDENTIAL</span>
+        <span>03 / 08</span>
+      </div>
+    </section>
+
+    <!-- ═══ PAGE 4: WHY STREAM CHOICE MATTERS ══════════════════════════════ -->
+    <section class="report-page">
+      <div class="page-topbar">
+        <div class="brand-lockup">
+          <span class="kyp-mark"></span>
+          <span class="brand-name">KYP5</span>
+        </div>
+        <div class="topbar-right">03 / ASSESSMENT</div>
+      </div>
+
+      <h1 class="page-h1">Why stream choice matters</h1>
+      <p class="page-subtitle">Discover the most appropriate subject stream for your interests, aptitude and temperament.</p>
+
+      <div class="quote-banner">
+        <div class="quote-text">
+          <span class="quote-mark">“</span>
+          To find a career to which you are adapted by nature, and then to work hard at it, is about as near to a formula for success and happiness as the world provides...
+        </div>
+        <div class="quote-author">Attributed to Mark Sullivan</div>
+      </div>
+
+      <p class="body-copy">{{template.importanceContent}}</p>
+
+      <div class="section-label">COMMON EXTERNAL INFLUENCES</div>
+      <div class="influences-grid">
+        <div class="influence-card">
+          <span class="num-badge">01</span>
           <div>
-            <strong>Evaluatee Name:</strong>
-            {{student.name}}
+            <div class="influence-title">Family expectations</div>
+            <div class="influence-sub">Parents or relatives</div>
           </div>
-
+        </div>
+        <div class="influence-card">
+          <span class="num-badge">02</span>
           <div>
-            <strong>Evaluation No:</strong>
-            {{attempt.id}}
+            <div class="influence-title">Trends</div>
+            <div class="influence-sub">Current or projected demand</div>
           </div>
         </div>
-
-        <!-- Footer -->
-        <div class="cover-bottom">
-          <div class="footer-logo">
-            <img src="{{branding.logoBase64}}" alt="" />
+        <div class="influence-card">
+          <span class="num-badge">03</span>
+          <div>
+            <div class="influence-title">Peer influence</div>
+            <div class="influence-sub">Choices made by friends</div>
           </div>
-
-          <div class="footer-contact">
-            <h3>GET IN TOUCH WITH US</h3>
-
-            <p>Call/Write us at:</p>
-
-            <h4>{{branding.phone1}}</h4>
-
-            <h4>{{branding.phone2}}</h4>
-
-            <h4>{{branding.email}}</h4>
+        </div>
+        <div class="influence-card">
+          <span class="num-badge">04</span>
+          <div>
+            <div class="influence-title">Role models</div>
+            <div class="influence-sub">People students admire</div>
           </div>
         </div>
       </div>
-    </section>
 
-    <!-- page 2 -->
-    <section class="report-page personal-page">
-      <div class="page-title">
-        <h1>Personal Information</h1>
-      </div>
-
-      <div class="personal-wrapper">
-        <table class="info-table">
-          <tr>
-            <td class="label-main">Evaluation For:</td>
-            <td class="label">Name</td>
-            <td class="value">{{student.name}}</td>
-          </tr>
-
-          <tr>
-            <td></td>
-            <td class="label">Gender</td>
-            <td class="value">{{student.gender}}</td>
-          </tr>
-
-          <tr>
-            <td></td>
-            <td class="label">Father's Name</td>
-            <td class="value">{{student.fatherName}}</td>
-          </tr>
-
-          <tr>
-            <td></td>
-            <td class="label">Mother's Name</td>
-            <td class="value">{{student.motherName}}</td>
-          </tr>
-
-          <tr>
-            <td></td>
-            <td class="label">Address</td>
-            <td class="value">{{student.address}}</td>
-          </tr>
-
-          <tr>
-            <td></td>
-            <td class="label">Date of Birth</td>
-            <td class="value">{{student.dateOfBirth}}</td>
-          </tr>
-
-          <tr>
-            <td></td>
-            <td class="label">Email</td>
-            <td class="value">{{student.email}}</td>
-          </tr>
-
-          <tr>
-            <td></td>
-            <td class="label">Contact No.</td>
-            <td class="value">{{student.phone}}</td>
-          </tr>
-
-          <tr>
-            <td></td>
-            <td class="label">School Code (If any)</td>
-            <td class="value">{{student.schoolInstitute}}</td>
-          </tr>
-        </table>
-      </div>
-
-      <div class="disclaimer">
-        <h3>Disclaimer</h3>
-        <p>
-          The information provided herein is confidential, privileged and
-          protected by work-product immunity and laws related to intellectual
-          property. The contents of this publication reflect the evaluations
-          derived from psychometric analysis and its interpretation by experts.
-          This publication is for informational purpose only.
-        </p>
-
-        <p>
-          The particulars of any individual's concerns and circumstances should
-          be discussed with a qualified counselor before making any decision
-          which may affect health and welfare.
-        </p>
-
-        <p>
-          KYP5 accepts no liability for actions taken solely on the basis of
-          this report unless confirmed in writing.
-        </p>
-      </div>
-
-      <img src="{{branding.logoBase64}}" class="page-logo" />
-    </section>
-
-    <!-- page 3 -->
-    <section class="report-page about-page">
-      <div class="page-title">
-        <h1>About Us</h1>
-      </div>
-      <div class="about-page-content">
-        <div class="about-page-logo">
-          <img src="{{branding.logoBase64}}" alt="" />
-        </div>
-
-        <div class="about-page-description">
-          <p>
-            Welcome to KYP5 stands for Know Your Power, Potential, Personality,
-            Purpose, Path — your premier destination for self-discovery and
-            personal growth. Our mission is to empower individuals by helping
-            them unlock their true potential and navigate their unique journeys
-            with confidence.
-          </p>
-
-          <p>
-            At Know Your Power, Potential, Path, Personality, we believe that
-            everyone possesses inherent strengths and talents waiting to be
-            discovered. Our team is dedicated to guiding you through a
-            transformative process that reveals your core attributes and equips
-            you with the tools to harness them effectively.
-          </p>
-
-          <p>
-            Our approach is holistic and tailored to your individual needs. We
-            use scientifically-backed methods and personalized strategies to
-            ensure that you not only understand your potential but also have a
-            clear path to realize it.
-          </p>
-        </div>
-      </div>
-    </section>
-
-    <!-- page 4 -->
-    <section class="report-page importance-page">
-      <div class="page-title">
-        <h1>The Importance of this Assessment</h1>
-      </div>
-
-      <div class="importance-page-content">
-        <h2 class="importance-page-title">
-          Discover the most appropriate Subjects Stream
-        </h2>
-
-        <p class="importance-page-intro">
-          We cannot find wiser words which resonate with our philosophy than the
-          following from Mark Sullivan who headed the United States Secret
-          Service till 2013.
-        </p>
-
-        <div class="importance-page-quote">
-          <p>
-            "To find a career to which you are adapted by nature, and then to
-            work hard at it, is about as near to a formula for success and
-            happiness as the world provides..."
-          </p>
-        </div>
-
-        <p class="importance-page-description">
-          These words have been proven right time after time and the KYP5
-          General Aptitude Assessment has been designed to assist you in
-          selecting the most appropriate career pathways which suit not only
-          your aptitude but also your temperament and natural propensities.
-        </p>
-
-        <img src="{{whyBase64}}" class="importance-page-why" alt="" />
-
-        <p class="importance-page-description">
-          There comes a time in each student's life when he or she has to make a
-          choice between subjects and streams which will eventually shape not
-          only the career but also life ahead.
-        </p>
-
-        <ol class="importance-page-list">
-          <li>The choice is imposed by parents or relatives.</li>
-
-          <li>The choice is influenced by current and projected trends.</li>
-
-          <li>The choice is determined by peers.</li>
-
-          <li>The choice is inspired by role models.</li>
-        </ol>
-
-        <p class="importance-page-description">
-          But look at the achievers in the world and it is not difficult to
-          notice that people who have succeeded are the ones who have followed
-          intrinsic factors.
-        </p>
-
-        <div class="importance-page-diagram">
-          <img src="{{assesmentBase64}}" alt="" />
-        </div>
-      </div>
-
-      <img src="{{branding.logoBase64}}" class="importance-page-logo" alt="" />
-    </section>
-
-    <!-- page 5 -->
-    <section class="report-page assessment-page">
-      <div class="page-title">
-        <h1>The Importance of this Assessment</h1>
-      </div>
-
-      <div class="assessment-page-content">
-        <div class="assessment-page-image">
-          <img src="{{importanceBase64}}" alt="Importance" />
-        </div>
-
-        <div class="assessment-page-description">
-          <p>
-            Choices made early in life on the basis of these
-            <strong>'intrinsic'</strong> will always result in true learning and
-            success. The hard work involved in shaping a career based on the
-            <strong>'intrinsic'</strong>
-            will never seem to be work or drudgery but as joyful effort
-            resulting in true fulfillment of one's life purpose.
-          </p>
-
-          <p>
-            Learners are most likely to show the beneficial effects of
-            motivation when they are intrinsically motivated to engage in
-            classroom activities. Intrinsically motivated learners tackle
-            assigned tasks willingly and are eager to learn classroom material,
-            more likely to process information in effective ways (e.g., by
-            engaging in meaningful learning), and more likely to achieve at high
-            levels in chosen professions.
-          </p>
-
-          <p>
-            The KYP5 Aptitude Profiling (IAP) Tests have been designed by
-            renowned psychologists, educationists, human resource professionals,
-            career counselors and thinkers. They are based on some of the most
-            widely accepted theories in psychology and education – Dr Howard
-            Gardner's Theory of Multiple Intelligences, Dr William Marston's
-            Theory of Personality, Neil Fleming's Learning Modalities Theory,
-            Roger Sperry's Nobel Prize winning Theory of Brain Hemispheric
-            Dominance, and several other path-breaking concepts and theories.
-          </p>
-        </div>
-      </div>
-
-      <div class="assessment-page-footer">
-        <img src="{{branding.logoBase64}}" />
-      </div>
-    </section>
-
-    <!-- page 7 (dynamic subgroups choices overview) -->
-    <section class="report-page dynamic-stream-page">
-      <div
-        class="page-title"
-        style="background: linear-gradient(135deg, #0b73c8, #0b73c8dd);"
-      >
-        <h1>{{branding.page7Heading}}</h1>
-      </div>
-
-      <div class="dynamic-stream-content" style="padding: 35px 40px 80px;">
-        <table
-          class="dynamic-stream-table"
-          style="
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 16px;
-            border: 1px solid #e5e7eb;
-          "
-        >
-          {{#each domainDetails}}
-            {{#each clusters}}
-              {{#if groupCluster}}
-              <tr
-                class="cluster-header-row"
-                style="background-color: {{../color}}1a; color: {{../color}}; border-bottom: 1px solid #e5e7eb; page-break-inside: avoid;"
-              >
-                <td colspan="2" style="padding: 10px 14px; font-size: 14px; font-weight: bold; border-bottom: 1px solid #e5e7eb;">{{groupCluster}}</td>
-              </tr>
-              {{/if}}
-              {{#each careers}}
-              <tr style="border-bottom: 1px solid #e5e7eb; page-break-inside: avoid;">
-                <td class="subgroup-name-col" style="padding: 10px 14px; font-weight: 600; width: 30%; font-size: 13px; border-right: 1px solid #e5e7eb; vertical-align: top;">{{name}}:</td>
-                <td class="subgroup-value-col" style="padding: 10px 14px; color: #4b5563; font-size: 13px; vertical-align: top;">{{value}}</td>
-              </tr>
-              {{/each}}
-            {{/each}}
-          {{/each}}
-        </table>
-      </div>
-
-      <img src="{{branding.logoBase64}}" class="dynamic-stream-footer" />
-    </section>
-
-    <!-- page 8 -->
-    <section class="report-page result-page">
-      <!-- Header -->
-      <div class="result-page-header">
-        <h1>
-          Subject & Stream Choice with the aid of your
-          <br />
-          Aptitude Assessment
-        </h1>
-      </div>
-
-      <div class="result-page-content">
-        {{#eq branding.resultFormat "PIE"}}
-        <!-- Chart -->
-        <div class="result-page-chart-wrapper" style="width: 280px; height: 280px; margin: 45px auto;">
-          <canvas id="streamChart" width="280" height="280"></canvas>
-        </div>
-
-        <!-- Legend -->
-        <div class="result-page-legend">
-          {{#each result.rankedGroups}}
-          <div class="result-legend-item">
-            <p>{{name}}</p>
-            <span style="background-color: {{color}};"></span>
+      <div class="section-label">INTRINSIC FACTORS</div>
+      <div class="intrinsic-diagram">
+        <div class="intrinsic-cards">
+          <div class="intrinsic-box gold">
+            <h4>Interest</h4>
+            <p>What engages you</p>
           </div>
-          {{/each}}
+          <div class="intrinsic-box sage">
+            <h4>Passion</h4>
+            <p>What motivates you</p>
+          </div>
+          <div class="intrinsic-box sage">
+            <h4>Aptitude</h4>
+            <p>What you do well</p>
+          </div>
         </div>
-        {{/eq}}
+        <div class="connector-wrap">
+          <div class="connector-left"></div>
+          <div class="connector-mid"></div>
+          <div class="connector-right"></div>
+          <div class="connector-horizontal"></div>
+        </div>
+        <div class="choice-pill">Informed stream choice</div>
+      </div>
 
-        {{#eq branding.resultFormat "BAR"}}
-        <div class="career-clusters">
-          {{#each clusters}}
-          <div class="cluster-item">
-            <div class="cluster-left">
-              <h3 style="color: #ff0000;">{{clusterName}}</h3>
+      <div class="page-footer">
+        <span>KYP5 / {{branding.coverTitleUpper}}</span>
+        <span>CONFIDENTIAL</span>
+        <span>04 / 08</span>
+      </div>
+    </section>
 
-              <ul>
-                {{#each careers}}
-                <li style="color: #000000;">{{this}}</li>
-                {{/each}}
-              </ul>
-            </div>
+    <!-- ═══ PAGE 5: APPROACH / LEARNING FROM WITHIN ════════════════════════ -->
+    <section class="report-page">
+      <div class="page-topbar">
+        <div class="brand-lockup">
+          <span class="kyp-mark"></span>
+          <span class="brand-name">KYP5</span>
+        </div>
+        <div class="topbar-right">04 / APPROACH</div>
+      </div>
 
-            <div class="cluster-right">
-              <div class="cluster-brace" style="color: #000000;">}</div>
+      <h1 class="page-h1">Learning from within</h1>
+      <p class="page-subtitle">The assessment emphasizes intrinsic motivation and individual strengths.</p>
 
-              <div class="cluster-progress">
-                <div
-                  class="cluster-pointer"
-                  style="left: {{percentage}}%; background-color: #000000;"
-                ></div>
+      <div class="approach-callout">
+        <img src="{{svgs.spark}}" alt="Intrinsic motivation" />
+        <div>
+          <h3>Intrinsic motivation</h3>
+          <p>
+            Choices aligned with internal interests make learning and sustained effort more meaningful and rewarding over time.
+          </p>
+        </div>
+      </div>
+
+      <p class="body-copy">
+        Learners who are intrinsically motivated engage more willingly with classroom tasks, process information meaningfully, and pursue their chosen areas with greater focus and resilience.
+      </p>
+
+      <div class="section-label">FRAMEWORKS CITED IN THE ASSESSMENT</div>
+      <div class="frameworks-list">
+        <div class="framework-row">
+          <div class="circle-num">01</div>
+          <div>
+            <div class="framework-title">Multiple Intelligences</div>
+            <div class="framework-author">Dr Howard Gardner</div>
+          </div>
+        </div>
+        <div class="framework-row">
+          <div class="circle-num">02</div>
+          <div>
+            <div class="framework-title">Theory of Personality</div>
+            <div class="framework-author">Dr William Marston</div>
+          </div>
+        </div>
+        <div class="framework-row">
+          <div class="circle-num">03</div>
+          <div>
+            <div class="framework-title">Learning Modalities</div>
+            <div class="framework-author">Neil Fleming</div>
+          </div>
+        </div>
+        <div class="framework-row">
+          <div class="circle-num">04</div>
+          <div>
+            <div class="framework-title">Brain Hemispheric Dominance</div>
+            <div class="framework-author">Roger Sperry</div>
+          </div>
+        </div>
+      </div>
+
+      <p class="muted-footnote">
+        KYP5 Aptitude Profiling tests are designed by psychologists, educators, human resource professionals, career counselors and thinkers to support structured career exploration.
+      </p>
+
+      <div class="page-footer">
+        <span>KYP5 / {{branding.coverTitleUpper}}</span>
+        <span>CONFIDENTIAL</span>
+        <span>05 / 08</span>
+      </div>
+    </section>
+
+    <!-- ═══ PAGE 6: EXPLORE CAREER CLUSTERS (DYNAMIC) ══════════════════════ -->
+    <section class="report-page">
+      <div class="page-topbar">
+        <div class="brand-lockup">
+          <span class="kyp-mark"></span>
+          <span class="brand-name">KYP5</span>
+        </div>
+        <div class="topbar-right">05 / CAREER DOMAINS</div>
+      </div>
+
+      <h1 class="page-h1">Explore career clusters</h1>
+      <p class="page-subtitle">{{branding.page7Heading}}</p>
+
+      <div class="clusters-stack">
+        {{#each domainDetails}}
+        <div class="cluster-card">
+          <div class="cluster-head {{#if this.isPrimary}}primary{{else}}secondary{{/if}}">
+            <img src="{{this.iconDataUri}}" alt="" />
+            <span>{{this.clusterTitle}}</span>
+          </div>
+          <div class="cluster-rows">
+            {{#if this.careers.length}}
+              {{#each this.careers}}
+              <div class="cluster-row">
+                <div class="cluster-career-name">{{this.name}}</div>
+                <div class="cluster-career-desc">{{this.value}}</div>
               </div>
+              {{/each}}
+            {{else}}
+              <div class="cluster-row">
+                <div class="cluster-career-name">{{this.name}}</div>
+                <div class="cluster-career-desc">{{this.description}}</div>
+              </div>
+            {{/if}}
+          </div>
+        </div>
+        {{/each}}
+      </div>
+
+      <p class="muted-footnote">
+        <strong>{{primaryCluster.title}}</strong> is the recommended cluster for your profile; other clusters are included for context.
+      </p>
+
+      <div class="page-footer">
+        <span>KYP5 / {{branding.coverTitleUpper}}</span>
+        <span>CONFIDENTIAL</span>
+        <span>06 / 08</span>
+      </div>
+    </section>
+
+    <!-- ═══ PAGE 7: YOUR STREAM PROFILE (DYNAMIC RESULTS) ══════════════════ -->
+    <section class="report-page">
+      <div class="page-topbar">
+        <div class="brand-lockup">
+          <span class="kyp-mark"></span>
+          <span class="brand-name">KYP5</span>
+        </div>
+        <div class="topbar-right">06 / RESULTS</div>
+      </div>
+
+      <h1 class="page-h1">Your stream profile</h1>
+      <p class="page-subtitle">Subject and stream choice with the aid of the aptitude assessment.</p>
+
+      <div class="result-hero">
+        <div>
+          <div class="result-hero-pct">{{primaryGroup.percentageFormatted}}%</div>
+          <div class="result-hero-group">{{primaryGroup.name}}</div>
+        </div>
+        <div class="result-hero-desc">
+          Largest share of the assessed stream distribution.
+        </div>
+      </div>
+
+      <div class="bars-list">
+        {{#each rankedGroupsFormatted}}
+        <div>
+          <div class="bar-row-head">
+            <span class="bar-row-name">{{this.name}}</span>
+            <span class="bar-row-pct">{{this.percentageLabel}}</span>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width: {{this.barWidth}}%; background-color: {{this.barColor}};"></div>
+          </div>
+        </div>
+        {{/each}}
+      </div>
+
+      <div class="recommended-cluster-banner">
+        <div class="rc-kicker">RECOMMENDED CLUSTER</div>
+        <div class="rc-title">{{primaryCluster.title}}</div>
+        <div class="rc-sub">{{primaryCluster.subItemsLine}}</div>
+      </div>
+
+      <div class="section-label">HOW TO READ THE RESULT</div>
+      <p class="body-copy" style="margin-bottom: 12px;">{{template.resultIntro}}</p>
+
+      {{#if zeroGroupsFootnote}}
+      <p class="muted-footnote">{{zeroGroupsFootnote}}</p>
+      {{/if}}
+
+      <div class="page-footer">
+        <span>KYP5 / {{branding.coverTitleUpper}}</span>
+        <span>CONFIDENTIAL</span>
+        <span>07 / 08</span>
+      </div>
+    </section>
+
+    <!-- ═══ PAGE 8: YOUR NEXT DIRECTION (DYNAMIC RECOMMENDATION) ════════════ -->
+    <section class="report-page">
+      <div class="page-topbar">
+        <div class="brand-lockup">
+          <span class="kyp-mark"></span>
+          <span class="brand-name">KYP5</span>
+        </div>
+        <div class="topbar-right">07 / RECOMMENDATION</div>
+      </div>
+
+      <h1 class="page-h1">Your next direction</h1>
+      <p class="page-subtitle">Your voyage... Our beacon &nbsp;|&nbsp; {{primaryCluster.title}}</p>
+
+      <div class="rec-hero-card">
+        <div>
+          <div class="rec-hero-kicker">PRIMARY RECOMMENDATION</div>
+          <div class="rec-hero-title">{{primaryGroup.name}}</div>
+          <div class="rec-hero-sub">
+            The assessment strongly recommends the {{primaryCluster.phrase}}.
+          </div>
+        </div>
+        <div class="rec-hero-badge">
+          <img src="{{primaryCluster.heroIconDataUri}}" alt="" />
+        </div>
+      </div>
+
+      <p class="body-copy" style="margin-bottom: 14px;">
+        Dear {{student.name}}, thank you for taking the {{test.title}}. This result is intended to help you explore subject choices for your remaining school years and prepare for further education.
+      </p>
+
+      <div class="section-label">CAREER OPTIONS FROM THE ASSESSMENT</div>
+      <div class="career-options-list">
+        {{#if primaryCluster.careers.length}}
+          {{#each primaryCluster.careers}}
+          <div class="career-option-card">
+            <div class="career-icon-box">
+              <img src="{{this.iconDataUri}}" alt="" />
+            </div>
+            <div>
+              <div class="career-opt-title">{{this.name}}</div>
+              <div class="career-opt-desc">{{this.value}}</div>
             </div>
           </div>
           {{/each}}
+        {{else}}
+          <div class="career-option-card">
+            <div class="career-icon-box">
+              <img src="{{svgs.compass}}" alt="" />
+            </div>
+            <div>
+              <div class="career-opt-title">{{primaryCluster.title}}</div>
+              <div class="career-opt-desc">{{primaryCluster.subItemsLine}}</div>
+            </div>
+          </div>
+        {{/if}}
+      </div>
+
+      <div class="section-label">RECOMMENDED NEXT STEPS</div>
+      <p class="body-copy" style="margin-bottom: 10px;">
+        {{template.recommendationIntro}}
+        {{#if template.recommendedTest}}
+          Suggested follow-up: <strong>{{template.recommendedTest}}</strong>.
+        {{/if}}
+      </p>
+
+      <div class="counselor-cta">
+        <div>
+          <h4>Speak with a KYP5 counselor</h4>
+          <p>
+            {{branding.phone1}} &nbsp;|&nbsp; {{branding.phone2}}<br />
+            {{branding.email}}
+          </p>
         </div>
-        {{/eq}}
-
-     
+        <div class="team-signoff">Team {{branding.institutionName}}</div>
       </div>
 
-      <!-- Footer Logo -->
-      <div class="result-page-footer">
-        <img src="{{branding.logoBase64}}" alt="" />
-      </div>
-    </section>
-
-    <!-- Page 9 (Last Page) -->
-    <section class="report-page creative-career-page">
-      <!-- Header -->
-      <div class="creative-career-header">
-        <h1>Your Voyage... Our Beacon</h1>
-        <p>{{winningGroup.groupCluster}} Cluster</p>
-      </div>
-
-      <!-- Content -->
-      <div class="creative-career-content">
-        <p><strong>Dear {{student.name}},</strong></p>
-
-        <p>
-          Thank you very much for taking our Second Level Aptitude Assessment
-          Test and we sincerely hope that it would help you in making the right
-          choice of subjects to study during the rest of your years in school
-          within the <strong>{{test.title}}.</strong>
-        </p>
-
-        <p>
-          This would give the right thrust and direction as you prepare to enter
-          the collegiate level of your education. The world around us is
-          constantly evolving and new opportunities arise every year.
-        </p>
-
-        <p>
-          Our Assessment strongly recommends a choice for the
-          <strong>{{winningGroup.groupCluster}}</strong> of Subjects & Careers.
-        </p>
-
-        <p>
-          For creative individuals, true satisfaction comes from creating
-          something new. Whether designing a video game, painting a picture or
-          making a beautiful video, it is easy to stay immersed in the activity
-          because creativity comes naturally.
-        </p>
-
-        <p>
-          This cluster includes subjects such as
-          <strong>
-            {{#each winningGroup.clusters}}
-              {{#each careers}}
-                {{name}}{{#unless @last}}, {{/unless}}
-              {{/each}}
-            {{/each}}
-          </strong>
-          and similar creative disciplines.
-        </p>
-
-        <h3>The Career Options that arise are:</h3>
-
-        <ol class="creative-career-list">
-          {{#each winningGroup.clusters}}
-            {{#each careers}}
-              <li>{{name}}</li>
-            {{/each}}
-          {{/each}}
-        </ol>
-
-        <p>
-          After finishing school, you may wish to choose a specific area to
-          study at the graduate/post graduate level.
-        </p>
-
-        <h3>Recommended Tests</h3>
-
-        <p>
-          We strongly recommend the following evaluative assessments to arrive
-          at a more focused choice. These tests combine psychometric
-          methodologies with personal visits to accredited KYP5 consultants.
-        </p>
-
-        <h3>{{template.recommendedTest}}</h3>
-
-        <p>
-          In case you require the assistance of an expert counsellor, please do
-          not hesitate to contact us.
-        </p>
-
-        <br />
-
-        <p>Thanking you,</p>
-
-        <strong>Team KYP5</strong>
-      </div>
-
-      <!-- Footer -->
-      <div class="creative-career-footer">
-        <img src="{{branding.logoBase64}}" />
+      <div class="page-footer">
+        <span>KYP5 / {{branding.coverTitleUpper}}</span>
+        <span>CONFIDENTIAL</span>
+        <span>08 / 08</span>
       </div>
     </section>
-
-    <script>
-      {{{chartJsScript}}}
-    </script>
-    <script>
-      {{{chartDataLabelsScript}}}
-    </script>
-    <script>
-      Chart.register(ChartDataLabels);
-
-      const ctx = document.getElementById("streamChart");
-
-      if (ctx) {
-        new Chart(ctx, {
-          type: "pie",
-
-          data: {
-            labels: [{{{chartLabels}}}],
-
-            datasets: [
-              {
-                data: [{{{chartData}}}],
-
-                backgroundColor: [{{{chartColors}}}],
-
-                borderColor: "#333",
-
-                borderWidth: 2,
-              },
-            ],
-          },
-
-          options: {
-            animation: false,
-            responsive: false,
-            layout: {
-              padding: 45,
-            },
-            plugins: {
-              legend: {
-                display: false,
-              },
-
-              datalabels: {
-                color: "#333",
-
-                anchor: "end",
-
-                align: "end",
-
-                offset: 4,
-
-                formatter: (value, context) => {
-                  const dataset = context.dataset.data;
-                  const total = dataset.reduce((sum, val) => sum + parseFloat(val || 0), 0);
-                  const val = parseFloat(value);
-                  if (!val || val <= 0 || total <= 0) return "";
-                  const relativePercent = (val / total) * 100;
-                  return (relativePercent % 1 === 0 ? relativePercent.toFixed(0) : relativePercent.toFixed(1)) + "%";
-                },
-
-                font: {
-                  size: 13,
-                  weight: "bold",
-                },
-              },
-            },
-          },
-        });
-      }
-    </script>
   </body>
 </html>

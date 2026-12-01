@@ -24,6 +24,21 @@ import {
   getAttemptQuestions,
   getStableQuestionSortValue,
 } from "../../../utils/questionShuffle.js";
+import {
+  acquireSubmitLock,
+  flushRedisAnswersToDb,
+  getCachedAttemptMeta,
+  getCachedQuestionPaper,
+  getCachedSubmitResult,
+  getCachedValidQuestionOptions,
+  invalidateAttemptCache,
+  releaseSubmitLock,
+  saveAnswerToRedis,
+  setCachedAttemptMeta,
+  setCachedQuestionPaper,
+  setCachedSubmitResult,
+  setCachedValidQuestionOptions,
+} from "../../../lib/examRedis.js";
 
 const router = Router();
 const START_ATTEMPT_MAX_RETRIES = 5;
@@ -297,11 +312,13 @@ router.post(
         }
 
         if (result.kind === "continue") {
+          await setCachedAttemptMeta(result.attempt);
           return res.json(
             ApiResponse.success(result.attempt, "Continue existing attempt"),
           );
         }
 
+        await setCachedAttemptMeta(result.attempt);
         return res
           .status(201)
           .json(ApiResponse.created(result.attempt, "Attempt started"));
@@ -331,102 +348,155 @@ router.get(
     const attemptId = req.params.attemptId as string;
     const userId = req.user!.id;
 
-    const attempt = await prisma.testAttempt.findUnique({
+    // Ensure any Redis-buffered answers are flushed to DB before loading attempt
+    await flushRedisAnswersToDb(prisma, attemptId);
+
+    const baseAttempt = await prisma.testAttempt.findUnique({
       where: { id: attemptId },
       include: {
-        test: {
-          include: {
-            testLanguages: {
-              include: {
-                language: true,
-              },
-            },
-            questions: {
-              where: { isDeleted: false },
-              orderBy: { order: "asc" },
-              include: {
-                translations: {
-                  include: {
-                    language: true,
-                  },
-                },
-                options: {
-                  select: {
-                    id: true,
-                    text: true,
-                    order: true,
-                    imageUrl: true,
-                    translations: {
-                      include: {
-                        language: true,
-                      },
-                    },
-                  },
-                  orderBy: { order: "asc" },
-                },
-              },
-            },
-          },
-        },
         userAnswers: true,
       },
     });
 
-    if (!attempt) throw ApiError.notFound("Attempt not found");
-    if (attempt.userId !== userId) throw ApiError.forbidden("Access denied");
+    if (!baseAttempt) throw ApiError.notFound("Attempt not found");
+    if (baseAttempt.userId !== userId) throw ApiError.forbidden("Access denied");
 
     // Strict time check — no recovery
-    await enforceTimeLimit(attempt);
+    await enforceTimeLimit(baseAttempt);
 
-    if (attempt.status !== "IN_PROGRESS") {
+    if (baseAttempt.status !== "IN_PROGRESS") {
       throw ApiError.forbidden("This attempt is no longer active");
     }
 
-    const selectedLanguageCode = attempt.selectedLanguage || "en";
+    await setCachedAttemptMeta(baseAttempt);
+
+    const selectedLanguageCode = baseAttempt.selectedLanguage || "en";
+    const cachedPaper = await getCachedQuestionPaper<{
+      testMeta: any;
+      rawQuestions: any[];
+      availableLanguages: any[];
+    }>(baseAttempt.testId, selectedLanguageCode);
+
+    let testMeta: any;
+    let rawQuestions: any[];
+    let availableLanguages: any[];
+
+    if (cachedPaper) {
+      testMeta = cachedPaper.testMeta;
+      rawQuestions = cachedPaper.rawQuestions;
+      availableLanguages = cachedPaper.availableLanguages;
+    } else {
+      const test = await prisma.test.findUnique({
+        where: { id: baseAttempt.testId },
+        include: {
+          testLanguages: {
+            include: {
+              language: true,
+            },
+          },
+          questions: {
+            where: { isDeleted: false },
+            orderBy: { order: "asc" },
+            include: {
+              translations: {
+                include: {
+                  language: true,
+                },
+              },
+              options: {
+                select: {
+                  id: true,
+                  text: true,
+                  order: true,
+                  imageUrl: true,
+                  translations: {
+                    include: {
+                      language: true,
+                    },
+                  },
+                },
+                orderBy: { order: "asc" },
+              },
+            },
+          },
+        },
+      });
+
+      if (!test) throw ApiError.notFound("Test not found");
+
+      testMeta = {
+        id: test.id,
+        title: test.title,
+        duration: test.duration,
+        totalBankQuestions: test.questions?.length || 0,
+        minAnswersRequired: test.minAnswersRequired,
+        shuffleQuestions: test.shuffleQuestions,
+        questionsToDisplay: test.questionsToDisplay,
+      };
+
+      // Cache valid question -> optionIds map for ultra-fast answer validation
+      const validQaMap: Record<string, string[]> = {};
+      rawQuestions = test.questions.map((question: any) => {
+        const optionIds = question.options.map((o: any) => o.id);
+        validQaMap[question.id] = optionIds;
+        return {
+          id: question.id,
+          text: resolveTranslatedText(question, selectedLanguageCode),
+          order: question.order,
+          imageUrl: question.imageUrl,
+          options: question.options.map((option: any) => ({
+            id: option.id,
+            text: resolveTranslatedText(option, selectedLanguageCode),
+            order: option.order,
+            imageUrl: option.imageUrl,
+          })),
+        };
+      });
+
+      availableLanguages = [
+        { id: "en", code: "en", name: "English", isRtl: false },
+        ...test.testLanguages
+          .filter((item: any) => item.language.code !== "en")
+          .map((item: any) => ({
+            id: item.language.id,
+            code: item.language.code,
+            name: item.language.name,
+            isRtl: item.language.isRtl,
+          })),
+      ];
+
+      await Promise.all([
+        setCachedQuestionPaper(baseAttempt.testId, selectedLanguageCode, {
+          testMeta,
+          rawQuestions,
+          availableLanguages,
+        }),
+        setCachedValidQuestionOptions(baseAttempt.testId, validQaMap),
+      ]);
+    }
+
     const orderedQuestions = getAttemptQuestionOrder(
-      attempt.test.questions,
-      attempt.id,
-      attempt.test.shuffleQuestions,
-      attempt.test.questionsToDisplay,
+      rawQuestions,
+      baseAttempt.id,
+      testMeta.shuffleQuestions,
+      testMeta.questionsToDisplay,
     );
-    const transformedQuestions = orderedQuestions.map((question: any) => ({
-      id: question.id,
-      text: resolveTranslatedText(question, selectedLanguageCode),
-      order: question.order,
-      imageUrl: question.imageUrl,
-      options: question.options.map((option: any) => ({
-        id: option.id,
-        text: resolveTranslatedText(option, selectedLanguageCode),
-        order: option.order,
-        imageUrl: option.imageUrl,
-      })),
-    }));
 
     res.json(
       ApiResponse.success({
         test: {
-          id: attempt.test.id,
-          title: attempt.test.title,
-          duration: attempt.test.duration,
+          id: testMeta.id,
+          title: testMeta.title,
+          duration: testMeta.duration,
           totalQuestions: orderedQuestions.length,
-          totalBankQuestions: attempt.test.questions?.length || 0,
-          expiresAt: attempt.expiresAt,
-          minAnswersRequired: attempt.test.minAnswersRequired,
+          totalBankQuestions: testMeta.totalBankQuestions,
+          expiresAt: baseAttempt.expiresAt,
+          minAnswersRequired: testMeta.minAnswersRequired,
           selectedLanguage: selectedLanguageCode,
-          availableLanguages: [
-            { id: "en", code: "en", name: "English", isRtl: false },
-            ...attempt.test.testLanguages
-              .filter((item: any) => item.language.code !== "en")
-              .map((item: any) => ({
-                id: item.language.id,
-                code: item.language.code,
-                name: item.language.name,
-                isRtl: item.language.isRtl,
-              })),
-          ],
+          availableLanguages,
         },
-        questions: transformedQuestions,
-        userAnswers: attempt.userAnswers.map(serializeUserAnswerForStudent),
+        questions: orderedQuestions,
+        userAnswers: baseAttempt.userAnswers.map(serializeUserAnswerForStudent),
       }),
     );
   }),
@@ -491,6 +561,8 @@ router.patch(
       },
     });
 
+    await setCachedAttemptMeta(updated);
+
     res.json(
       ApiResponse.success(
         {
@@ -521,34 +593,40 @@ const saveAnswerHandler = catchAsync(async (req: Request, res: Response) => {
     throw ApiError.badRequest("questionId is required");
   }
 
-  const attempt = await prisma.testAttempt.findUnique({
-    where: { id: attemptId },
-  });
+  // 1. Fast Redis lookup for attempt session metadata
+  let attemptMeta = await getCachedAttemptMeta(attemptId);
+  if (!attemptMeta) {
+    const dbAttempt = await prisma.testAttempt.findUnique({
+      where: { id: attemptId },
+    });
+    if (!dbAttempt) {
+      throw ApiError.forbidden("Access denied");
+    }
+    await setCachedAttemptMeta(dbAttempt);
+    attemptMeta = {
+      id: dbAttempt.id,
+      userId: dbAttempt.userId,
+      testId: dbAttempt.testId,
+      status: dbAttempt.status,
+      startTime: dbAttempt.startTime.toISOString(),
+      expiresAt: dbAttempt.expiresAt.toISOString(),
+      selectedLanguage: dbAttempt.selectedLanguage,
+    };
+  }
 
-  if (!attempt || attempt.userId !== userId) {
+  if (attemptMeta.userId !== userId) {
     throw ApiError.forbidden("Access denied");
   }
 
   // Strict time check — no recovery
-  await enforceTimeLimit(attempt);
-
-  if (attempt.status !== "IN_PROGRESS") {
-    throw ApiError.badRequest(
-      "Attempt is no longer active",
-    );
-  }
-
-  const question = await prisma.question.findFirst({
-    where: {
-      id: questionId,
-      testId: attempt.testId,
-      isDeleted: false,
-    },
-    select: { id: true },
+  await enforceTimeLimit({
+    id: attemptMeta.id,
+    status: attemptMeta.status,
+    expiresAt: new Date(attemptMeta.expiresAt),
   });
 
-  if (!question) {
-    throw ApiError.badRequest("Question does not belong to this test");
+  if (attemptMeta.status !== "IN_PROGRESS") {
+    throw ApiError.badRequest("Attempt is no longer active");
   }
 
   const selectedOptionId =
@@ -562,17 +640,56 @@ const saveAnswerHandler = catchAsync(async (req: Request, res: Response) => {
     throw ApiError.badRequest("selectedOptionId must be a string or null");
   }
 
-  if (selectedOptionId) {
-    const option = await prisma.option.findFirst({
-      where: { id: selectedOptionId, questionId },
+  // 2. Fast Redis validation of questionId + selectedOptionId
+  const cachedQa = await getCachedValidQuestionOptions(attemptMeta.testId);
+  if (cachedQa) {
+    const validOptions = cachedQa[questionId];
+    if (!validOptions) {
+      throw ApiError.badRequest("Question does not belong to this test");
+    }
+    if (selectedOptionId && !validOptions.includes(selectedOptionId)) {
+      throw ApiError.badRequest("Selected option is invalid for this question");
+    }
+  } else {
+    const question = await prisma.question.findFirst({
+      where: {
+        id: questionId,
+        testId: attemptMeta.testId,
+        isDeleted: false,
+      },
       select: { id: true },
     });
 
-    if (!option) {
-      throw ApiError.badRequest(
-        "Selected option is invalid for this question",
-      );
+    if (!question) {
+      throw ApiError.badRequest("Question does not belong to this test");
     }
+
+    if (selectedOptionId) {
+      const option = await prisma.option.findFirst({
+        where: { id: selectedOptionId, questionId },
+        select: { id: true },
+      });
+
+      if (!option) {
+        throw ApiError.badRequest(
+          "Selected option is invalid for this question",
+        );
+      }
+    }
+  }
+
+  // 3. Buffer answer in Redis (write-behind via BullMQ) or fall back directly to PostgreSQL
+  const buffered = await saveAnswerToRedis(attemptId, attemptMeta.expiresAt, {
+    questionId,
+    selectedOptionId,
+    isMarkedForReview: isMarkedForReview ?? false,
+    timeTakenDelta: timeTakenSeconds || 0,
+  });
+
+  if (buffered) {
+    return res.json(
+      ApiResponse.success(serializeUserAnswerForStudent(buffered), "Answer saved")
+    );
   }
 
   const answer = await prisma.userAnswer.upsert({
@@ -609,148 +726,176 @@ router.post(
     const attemptId = req.params.attemptId as string;
     const userId = req.user!.id;
 
-    for (let retry = 0; retry < SUBMIT_ATTEMPT_MAX_RETRIES; retry++) {
-      try {
-        const result = await prisma.$transaction(
-          async (tx) => {
-            const now = new Date();
-            const attempt = await tx.testAttempt.findUnique({
-              where: { id: attemptId },
-              include: {
-                test: {
-                  include: {
-                    questions: {
-                      where: { isDeleted: false },
-                      include: { options: true },
+    // 1. Return cached submission result immediately if already finalized
+    const cachedResult = await getCachedSubmitResult<{
+      payload: any;
+      message: string;
+    }>(attemptId);
+    if (cachedResult) {
+      return res.json(ApiResponse.success(cachedResult.payload, cachedResult.message));
+    }
+
+    // 2. Acquire Redis distributed lock to prevent double-submit race conditions
+    const lockToken = await acquireSubmitLock(attemptId);
+    if (!lockToken) {
+      throw ApiError.conflict("Your submission is already being processed. Please wait a moment.");
+    }
+
+    try {
+      for (let retry = 0; retry < SUBMIT_ATTEMPT_MAX_RETRIES; retry++) {
+        try {
+          const result = await prisma.$transaction(
+            async (tx) => {
+              const now = new Date();
+              // Flush any buffered Redis answers into PostgreSQL before grading
+              await flushRedisAnswersToDb(tx, attemptId);
+
+              const attempt = await tx.testAttempt.findUnique({
+                where: { id: attemptId },
+                include: {
+                  test: {
+                    include: {
+                      questions: {
+                        where: { isDeleted: false },
+                        include: { options: true },
+                      },
                     },
                   },
+                  assessmentVersion: true,
+                  userAnswers: true,
+                  assessmentResult: true,
                 },
-                assessmentVersion: true,
-                userAnswers: true,
-                assessmentResult: true,
-              },
-            });
+              });
 
-            if (!attempt || attempt.userId !== userId) {
-              throw ApiError.forbidden("Access denied");
-            }
+              if (!attempt || attempt.userId !== userId) {
+                throw ApiError.forbidden("Access denied");
+              }
 
-            // Already finalized — return the existing result
-            if (attempt.status === "COMPLETED" || attempt.status === "TIMED_OUT") {
-              return {
-                kind: "already-finalized" as const,
-                message:
-                  attempt.status === "TIMED_OUT"
-                    ? "Test time has expired. Your answers were already submitted."
-                    : "Exam already submitted",
-                payload: buildSubmitApiResponse({
-                  submissionMessage: attempt.test.submissionMessage,
-                  assessmentResult: attempt.assessmentResult,
-                  reportStatus: attempt.assessmentResult?.reportStatus,
-                }),
-              };
-            }
+              // Already finalized — return the existing result
+              if (attempt.status === "COMPLETED" || attempt.status === "TIMED_OUT") {
+                return {
+                  kind: "already-finalized" as const,
+                  message:
+                    attempt.status === "TIMED_OUT"
+                      ? "Test time has expired. Your answers were already submitted."
+                      : "Exam already submitted",
+                  payload: buildSubmitApiResponse({
+                    submissionMessage: attempt.test.submissionMessage,
+                    assessmentResult: attempt.assessmentResult,
+                    reportStatus: attempt.assessmentResult?.reportStatus,
+                  }),
+                };
+              }
 
-            // If time expired, auto-grade as TIMED_OUT (no recovery)
-            if (now > attempt.expiresAt) {
-              const timedOutResult = await calculateAssessmentResult(tx, attempt);
+              // If time expired, auto-grade as TIMED_OUT (no recovery)
+              if (now > attempt.expiresAt) {
+                const timedOutResult = await calculateAssessmentResult(tx, attempt);
+
+                const timeSpent = Math.round(
+                  (attempt.expiresAt.getTime() -
+                    attempt.startTime.getTime()) /
+                    1000,
+                );
+
+                await saveAssessmentResult(tx, attemptId, timedOutResult);
+                await enqueueReportJob(tx, attemptId);
+
+                await tx.testAttempt.update({
+                  where: { id: attemptId },
+                  data: {
+                    status: "TIMED_OUT",
+                    endTime: attempt.expiresAt,
+                    totalQuestions: timedOutResult.totalQuestions,
+                    attemptedCount: timedOutResult.attemptedCount,
+                    timeSpent,
+                  },
+                });
+
+                return {
+                  kind: "timed-out" as const,
+                  message: "Test time has expired. Your answers have been submitted.",
+                  payload: buildSubmitApiResponse({
+                    submissionMessage: attempt.test.submissionMessage,
+                    assessmentResult: timedOutResult,
+                    reportStatus: "PROCESSING",
+                  }),
+                };
+              }
+
+              // Still within time — grade and submit as COMPLETED
+              const answeredQuestionCount = getAnsweredQuestionCount(
+                attempt.userAnswers,
+              );
+              if (answeredQuestionCount < attempt.test.minAnswersRequired) {
+                throw ApiError.badRequest(
+                  `Minimum ${attempt.test.minAnswersRequired} answered question(s) are required before submission`,
+                );
+              }
+
+              const gradedResult = await calculateAssessmentResult(tx, attempt);
 
               const timeSpent = Math.round(
-                (attempt.expiresAt.getTime() -
-                  attempt.startTime.getTime()) /
-                  1000,
+                (now.getTime() - attempt.startTime.getTime()) / 1000,
               );
 
-              await saveAssessmentResult(tx, attemptId, timedOutResult);
+              await saveAssessmentResult(tx, attemptId, gradedResult);
               await enqueueReportJob(tx, attemptId);
 
               await tx.testAttempt.update({
                 where: { id: attemptId },
                 data: {
-                  status: "TIMED_OUT",
-                  endTime: attempt.expiresAt,
-                  totalQuestions: timedOutResult.totalQuestions,
-                  attemptedCount: timedOutResult.attemptedCount,
+                  status: "COMPLETED",
+                  endTime: now,
+                  totalQuestions: gradedResult.totalQuestions,
+                  attemptedCount: gradedResult.attemptedCount,
                   timeSpent,
                 },
               });
 
               return {
-                kind: "timed-out" as const,
-                message: "Test time has expired. Your answers have been submitted.",
+                kind: "completed" as const,
+                message: "Assessment submitted successfully",
                 payload: buildSubmitApiResponse({
                   submissionMessage: attempt.test.submissionMessage,
-                  assessmentResult: timedOutResult,
+                  assessmentResult: gradedResult,
                   reportStatus: "PROCESSING",
                 }),
               };
-            }
+            },
+            {
+              isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+            },
+          );
 
-            // Still within time — grade and submit as COMPLETED
-            const answeredQuestionCount = getAnsweredQuestionCount(
-              attempt.userAnswers,
-            );
-            if (answeredQuestionCount < attempt.test.minAnswersRequired) {
-              throw ApiError.badRequest(
-                `Minimum ${attempt.test.minAnswersRequired} answered question(s) are required before submission`,
-              );
-            }
+          await invalidateAttemptCache(attemptId);
+          await setCachedSubmitResult(attemptId, {
+            payload: result.payload,
+            message: result.message,
+          });
 
-            const gradedResult = await calculateAssessmentResult(tx, attempt);
+          if (result.kind !== "already-finalized") {
+            triggerReportWorker(attemptId);
+          }
 
-            const timeSpent = Math.round(
-              (now.getTime() - attempt.startTime.getTime()) / 1000,
-            );
+          return res.json(ApiResponse.success(result.payload, result.message));
+        } catch (error) {
+          if (
+            isRetryableTransactionError(error) &&
+            retry < SUBMIT_ATTEMPT_MAX_RETRIES - 1
+          ) {
+            continue;
+          }
 
-            await saveAssessmentResult(tx, attemptId, gradedResult);
-            await enqueueReportJob(tx, attemptId);
-
-            await tx.testAttempt.update({
-              where: { id: attemptId },
-              data: {
-                status: "COMPLETED",
-                endTime: now,
-                totalQuestions: gradedResult.totalQuestions,
-                attemptedCount: gradedResult.attemptedCount,
-                timeSpent,
-              },
-            });
-
-            return {
-              kind: "completed" as const,
-              message: "Assessment submitted successfully",
-              payload: buildSubmitApiResponse({
-                submissionMessage: attempt.test.submissionMessage,
-                assessmentResult: gradedResult,
-                reportStatus: "PROCESSING",
-              }),
-            };
-          },
-          {
-            isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-          },
-        );
-
-        if (result.kind !== "already-finalized") {
-          triggerReportWorker();
+          throw error;
         }
-
-        return res.json(ApiResponse.success(result.payload, result.message));
-      } catch (error) {
-        if (
-          isRetryableTransactionError(error) &&
-          retry < SUBMIT_ATTEMPT_MAX_RETRIES - 1
-        ) {
-          continue;
-        }
-
-        throw error;
       }
-    }
 
-    throw ApiError.conflict(
-      "Could not submit the attempt right now. Please try again.",
-    );
+      throw ApiError.conflict(
+        "Could not submit the attempt right now. Please try again.",
+      );
+    } finally {
+      await releaseSubmitLock(attemptId, lockToken);
+    }
   }),
 );
 

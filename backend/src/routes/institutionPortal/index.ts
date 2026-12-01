@@ -29,6 +29,7 @@ import {
   getInstitutionBillingHistory,
   getInstitutionInvoiceById,
   getInstitutionInvoicePrintHtml,
+  getQuotaTopUpPacks,
   createQuotaTopUpCheckout,
   verifyQuotaTopUpPayment,
 } from "../../controllers/billing.controller.js";
@@ -96,6 +97,7 @@ router.get("/billing/invoices/:id/print", getInstitutionInvoicePrintHtml);
 router.get("/billing/invoices/:id", getInstitutionInvoiceById);
 router.post("/billing/checkout", createInstitutionCheckout);
 router.post("/billing/verify", verifyInstitutionPayment);
+router.get("/billing/quota-topup/packs", getQuotaTopUpPacks);
 router.post("/billing/quota-topup/checkout", createQuotaTopUpCheckout);
 router.post("/billing/quota-topup/verify", verifyQuotaTopUpPayment);
 

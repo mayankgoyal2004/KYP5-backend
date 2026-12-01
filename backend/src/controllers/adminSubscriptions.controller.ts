@@ -7,6 +7,7 @@ import {
   PaymentGateway,
 } from "@prisma/client";
 import { formatInvoice, generateInvoiceHtml } from "../utils/invoiceFormatter.js";
+import { ensureDefaultQuotaPacks } from "./billing.controller.js";
 
 const prisma = new PrismaClient();
 
@@ -1416,6 +1417,142 @@ export const reconcileSubscriptionsAndPayments = async (req: Request, res: Respo
   } catch (error: any) {
     console.error("Error reconciling subscriptions and payments:", error);
     res.status(500).json({ success: false, message: error?.message || "Reconciliation failed" });
+  }
+};
+
+/**
+ * 13. GET /api/admin/subscriptions/quota-packs
+ * List all configured Student Quota Top-Up Packs (active & inactive)
+ */
+export const getAdminQuotaPacks = async (req: Request, res: Response): Promise<void> => {
+  try {
+    await ensureDefaultQuotaPacks();
+    const packs = await prisma.quotaTopUpPack.findMany({
+      orderBy: [{ order: "asc" }, { seats: "asc" }],
+    });
+
+    res.status(200).json({
+      success: true,
+      data: packs.map((p) => ({
+        ...p,
+        perSeat: Math.round((p.price / (p.seats || 1)) * 100) / 100,
+      })),
+    });
+  } catch (error: any) {
+    console.error("Error fetching admin quota packs:", error);
+    res.status(500).json({ success: false, message: error?.message || "Failed to fetch quota packs" });
+  }
+};
+
+/**
+ * 14. POST /api/admin/subscriptions/quota-packs
+ * Create a new Student Quota Top-Up Pack
+ */
+export const createAdminQuotaPack = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { seats, price, badgeText, description, order = 0, isActive = true } = req.body;
+    const seatsNum = Number(seats);
+    const priceNum = Number(price);
+
+    if (!seatsNum || seatsNum < 1 || !priceNum || priceNum <= 0) {
+      res.status(400).json({ success: false, message: "Valid positive seats count and price are required." });
+      return;
+    }
+
+    const existing = await prisma.quotaTopUpPack.findUnique({ where: { seats: seatsNum } });
+    if (existing) {
+      res.status(409).json({ success: false, message: `A quota pack for ${seatsNum} seats already exists.` });
+      return;
+    }
+
+    const pack = await prisma.quotaTopUpPack.create({
+      data: {
+        seats: seatsNum,
+        price: priceNum,
+        badgeText: badgeText ? String(badgeText).trim() : null,
+        description: description ? String(description).trim() : null,
+        order: Number(order) || 0,
+        isActive: Boolean(isActive),
+      },
+    });
+
+    res.status(201).json({
+      success: true,
+      message: `Quota pack (+${pack.seats} seats) created successfully.`,
+      data: { ...pack, perSeat: Math.round((pack.price / pack.seats) * 100) / 100 },
+    });
+  } catch (error: any) {
+    console.error("Error creating quota pack:", error);
+    res.status(500).json({ success: false, message: error?.message || "Failed to create quota pack" });
+  }
+};
+
+/**
+ * 15. PUT /api/admin/subscriptions/quota-packs/:id
+ * Update an existing Student Quota Top-Up Pack
+ */
+export const updateAdminQuotaPack = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const id = String(req.params.id);
+    const { seats, price, badgeText, description, order, isActive } = req.body;
+
+    const existing = await prisma.quotaTopUpPack.findUnique({ where: { id } });
+    if (!existing) {
+      res.status(404).json({ success: false, message: "Quota pack not found" });
+      return;
+    }
+
+    const seatsNum = seats !== undefined ? Number(seats) : existing.seats;
+    const priceNum = price !== undefined ? Number(price) : existing.price;
+
+    if (seatsNum < 1 || priceNum <= 0) {
+      res.status(400).json({ success: false, message: "Seats and price must be positive values." });
+      return;
+    }
+
+    if (seatsNum !== existing.seats) {
+      const conflict = await prisma.quotaTopUpPack.findUnique({ where: { seats: seatsNum } });
+      if (conflict && conflict.id !== id) {
+        res.status(409).json({ success: false, message: `Another quota pack for ${seatsNum} seats already exists.` });
+        return;
+      }
+    }
+
+    const updated = await prisma.quotaTopUpPack.update({
+      where: { id },
+      data: {
+        seats: seatsNum,
+        price: priceNum,
+        ...(badgeText !== undefined && { badgeText: badgeText ? String(badgeText).trim() : null }),
+        ...(description !== undefined && { description: description ? String(description).trim() : null }),
+        ...(order !== undefined && { order: Number(order) || 0 }),
+        ...(isActive !== undefined && { isActive: Boolean(isActive) }),
+      },
+    });
+
+    res.status(200).json({
+      success: true,
+      message: `Quota pack (+${updated.seats} seats) updated successfully.`,
+      data: { ...updated, perSeat: Math.round((updated.price / updated.seats) * 100) / 100 },
+    });
+  } catch (error: any) {
+    console.error("Error updating quota pack:", error);
+    res.status(500).json({ success: false, message: error?.message || "Failed to update quota pack" });
+  }
+};
+
+/**
+ * 16. DELETE /api/admin/subscriptions/quota-packs/:id
+ * Delete a Student Quota Top-Up Pack
+ */
+export const deleteAdminQuotaPack = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const id = String(req.params.id);
+    await prisma.quotaTopUpPack.delete({ where: { id } });
+    res.status(200).json({ success: true, message: "Quota pack deleted successfully." });
+  } catch (error: any) {
+    console.error("Error deleting quota pack:", error);
+    res.status(500).json({ success: false, message: error?.message || "Failed to delete quota pack" });
   }
 };
 

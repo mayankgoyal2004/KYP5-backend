@@ -830,6 +830,50 @@ export const createStudentTestCheckout = async (req: Request, res: Response): Pr
   }
 };
 
+export const DEFAULT_QUOTA_PACKS = [
+  { seats: 50, price: 2500, badgeText: "Starter Pack", description: "₹50 per student", order: 1, isActive: true },
+  { seats: 100, price: 4500, badgeText: "Popular (Save 10%)", description: "₹45 per student", order: 2, isActive: true },
+  { seats: 250, price: 10000, badgeText: "Save 20%", description: "₹40 per student", order: 3, isActive: true },
+  { seats: 500, price: 17500, badgeText: "Best Value (Save 30%)", description: "₹35 per student", order: 4, isActive: true },
+];
+
+export async function ensureDefaultQuotaPacks() {
+  const count = await prisma.quotaTopUpPack.count();
+  if (count === 0) {
+    for (const pack of DEFAULT_QUOTA_PACKS) {
+      await prisma.quotaTopUpPack.upsert({
+        where: { seats: pack.seats },
+        update: {},
+        create: pack,
+      });
+    }
+  }
+}
+
+/**
+ * 7. GET /api/institution/billing/quota-topup/packs
+ * List all active student quota top-up packs configured by Super Admin
+ */
+export const getQuotaTopUpPacks = async (req: Request, res: Response): Promise<void> => {
+  try {
+    await ensureDefaultQuotaPacks();
+    const packs = await prisma.quotaTopUpPack.findMany({
+      where: { isActive: true },
+      orderBy: [{ order: "asc" }, { seats: "asc" }],
+    });
+
+    const formatted = packs.map((p) => ({
+      ...p,
+      perSeat: Math.round((p.price / (p.seats || 1)) * 100) / 100,
+    }));
+
+    res.status(200).json({ success: true, data: formatted });
+  } catch (error: any) {
+    console.error("Error fetching quota top-up packs:", error);
+    res.status(500).json({ success: false, message: error?.message || "Failed to fetch quota packs" });
+  }
+};
+
 /**
  * 8. POST /api/institution-portal/billing/quota-topup/checkout
  * Create Razorpay Order for purchasing additional student quota seats
@@ -838,26 +882,46 @@ export const createQuotaTopUpCheckout = async (req: Request, res: Response): Pro
   try {
     const institutionId = getInstitutionId(req);
     const userId = (req as any).user?.id;
-    const { seats } = req.body;
+    const { packId, seats } = req.body;
 
     if (!institutionId) {
       res.status(400).json({ success: false, message: "Institution context missing" });
       return;
     }
 
-    const seatsCount = Number(seats);
-    if (!seatsCount || seatsCount < 10) {
-      res.status(400).json({ success: false, message: "Minimum 10 student seats required for quota top-up." });
-      return;
+    await ensureDefaultQuotaPacks();
+
+    let selectedPack = null;
+    if (packId) {
+      selectedPack = await prisma.quotaTopUpPack.findFirst({
+        where: { id: String(packId), isActive: true },
+      });
+    } else if (seats) {
+      selectedPack = await prisma.quotaTopUpPack.findFirst({
+        where: { seats: Number(seats), isActive: true },
+      });
     }
 
-    // Pricing calculation: ₹50 / seat, with discounts at 100, 250, 500+
+    let seatsCount = 0;
+    let amount = 0;
     let ratePerSeat = 50;
-    if (seatsCount >= 500) ratePerSeat = 35;
-    else if (seatsCount >= 250) ratePerSeat = 40;
-    else if (seatsCount >= 100) ratePerSeat = 45;
 
-    const amount = seatsCount * ratePerSeat;
+    if (selectedPack) {
+      seatsCount = selectedPack.seats;
+      amount = selectedPack.price;
+      ratePerSeat = Math.round((amount / (seatsCount || 1)) * 100) / 100;
+    } else {
+      seatsCount = Number(seats);
+      if (!seatsCount || seatsCount < 10) {
+        res.status(400).json({ success: false, message: "Please select a valid active quota pack (minimum 10 seats)." });
+        return;
+      }
+      if (seatsCount >= 500) ratePerSeat = 35;
+      else if (seatsCount >= 250) ratePerSeat = 40;
+      else if (seatsCount >= 100) ratePerSeat = 45;
+      amount = seatsCount * ratePerSeat;
+    }
+
     const amountInPaise = Math.round(amount * 100);
 
     const institution = await prisma.institution.findUnique({

@@ -1,10 +1,125 @@
+import { Worker, type Job } from "bullmq";
 import prisma from "../prisma.js";
 import logger from "../../utils/logger.js";
-import { generateAssessmentReport } from "./reportGenerator.js";
+import { generateAssessmentReport, closeBrowserInstance } from "./reportGenerator.js";
+import { getBullMQConnectionOptions, getRedisClient, isRedisReady, probeRedisConnection } from "../redis.js";
+import { REPORT_QUEUE_NAME, closeReportQueue, triggerReportWorker } from "./reportQueue.js";
+import { startAnswerSyncWorker, stopAnswerSyncWorker } from "../examRedis.js";
 
 let workerTimer: NodeJS.Timeout | null = null;
+let bullWorker: Worker<{ attemptId: string; reportJobId?: string }> | null = null;
 let activeJobsCount = 0;
-const MAX_CONCURRENT_JOBS = parseInt(process.env.MAX_CONCURRENT_REPORTS || "3", 10);
+const MAX_CONCURRENT_JOBS = parseInt(process.env.MAX_CONCURRENT_REPORTS || "4", 10);
+
+/**
+ * Shared report generation execution logic used by both BullMQ Worker and DB fallback Worker.
+ */
+async function executeReportGeneration(attemptId: string, reportJobId?: string): Promise<void> {
+  // Update result snapshot & report job status to PROCESSING
+  await prisma.assessmentResultSnapshot.updateMany({
+    where: { attemptId },
+    data: { reportStatus: "PROCESSING" },
+  });
+
+  if (reportJobId) {
+    await prisma.reportJob.updateMany({
+      where: { id: reportJobId, status: "PENDING" },
+      data: { status: "PROCESSING", startedAt: new Date(), errorMessage: null },
+    });
+  }
+
+  try {
+    const generated = await generateAssessmentReport(prisma, attemptId);
+
+    await prisma.$transaction(async (tx) => {
+      await tx.generatedReport.upsert({
+        where: { attemptId },
+        update: {
+          filePath: generated.filePath,
+          fileName: generated.fileName,
+          status: "READY",
+          generatedAt: new Date(),
+          errorMessage: null,
+        },
+        create: {
+          attemptId,
+          filePath: generated.filePath,
+          fileName: generated.fileName,
+          status: "READY",
+          generatedAt: new Date(),
+        },
+      });
+
+      await tx.assessmentResultSnapshot.update({
+        where: { attemptId },
+        data: { reportStatus: "READY" },
+      });
+
+      if (reportJobId) {
+        await tx.reportJob.updateMany({
+          where: { id: reportJobId },
+          data: { status: "COMPLETED", completedAt: new Date() },
+        });
+      } else {
+        await tx.reportJob.updateMany({
+          where: { attemptId, status: { in: ["PENDING", "PROCESSING"] } },
+          data: { status: "COMPLETED", completedAt: new Date() },
+        });
+      }
+    });
+
+    // Cache READY report path in Redis for instant downloads
+    if (isRedisReady()) {
+      getRedisClient()
+        .set(
+          `report:ready:${attemptId}`,
+          JSON.stringify({ filePath: generated.filePath, fileName: generated.fileName }),
+          "EX",
+          300
+        )
+        .catch(() => {});
+    }
+
+    logger.info(`[Report Worker] Successfully generated report for attempt ${attemptId}`);
+  } catch (err: any) {
+    const message = err instanceof Error ? err.message : String(err);
+    logger.error(`[Report Worker] Failed generating report for attempt ${attemptId}: ${message}`);
+
+    await prisma.$transaction(async (tx) => {
+      await tx.generatedReport.upsert({
+        where: { attemptId },
+        update: {
+          status: "FAILED",
+          errorMessage: message,
+        },
+        create: {
+          attemptId,
+          status: "FAILED",
+          errorMessage: message,
+        },
+      });
+
+      await tx.assessmentResultSnapshot.update({
+        where: { attemptId },
+        data: { reportStatus: "FAILED" },
+      });
+
+      if (reportJobId) {
+        await tx.reportJob.updateMany({
+          where: { id: reportJobId },
+          data: { status: "FAILED", completedAt: new Date(), errorMessage: message },
+        });
+      } else {
+        await tx.reportJob.updateMany({
+          where: { attemptId, status: { in: ["PENDING", "PROCESSING"] } },
+          data: { status: "FAILED", completedAt: new Date(), errorMessage: message },
+        });
+      }
+    });
+
+    throw err;
+  }
+}
 
 /**
  * Resets all jobs currently in PROCESSING status back to PENDING.
@@ -13,27 +128,26 @@ const MAX_CONCURRENT_JOBS = parseInt(process.env.MAX_CONCURRENT_REPORTS || "3", 
 async function resetStuckJobs() {
   try {
     const stuckJobs = await prisma.reportJob.findMany({
-      where: { status: "PROCESSING" }
+      where: { status: "PROCESSING" },
     });
 
     if (stuckJobs.length > 0) {
-      logger.info(`[Report Worker] Found ${stuckJobs.length} stuck PROCESSING jobs on startup. Resetting them to PENDING...`);
-      
-      const attemptIds = stuckJobs.map(j => j.attemptId);
+      logger.info(`[Report Worker] Found ${stuckJobs.length} stuck PROCESSING jobs on startup. Resetting to PENDING...`);
+      const attemptIds = stuckJobs.map((j) => j.attemptId);
 
       await prisma.$transaction([
         prisma.reportJob.updateMany({
-          where: { id: { in: stuckJobs.map(j => j.id) } },
-          data: { status: "PENDING", startedAt: null }
+          where: { id: { in: stuckJobs.map((j) => j.id) } },
+          data: { status: "PENDING", startedAt: null },
         }),
         prisma.generatedReport.updateMany({
           where: { attemptId: { in: attemptIds } },
-          data: { status: "PROCESSING", errorMessage: null }
+          data: { status: "PROCESSING", errorMessage: null },
         }),
         prisma.assessmentResultSnapshot.updateMany({
           where: { attemptId: { in: attemptIds } },
-          data: { reportStatus: "PROCESSING" }
-        })
+          data: { reportStatus: "PROCESSING" },
+        }),
       ]);
     }
   } catch (error: any) {
@@ -42,8 +156,26 @@ async function resetStuckJobs() {
 }
 
 /**
+ * Enqueues any PENDING DB ReportJobs into BullMQ (used on startup or recovery).
+ */
+async function syncPendingDbJobsToBullMQ() {
+  if (!isRedisReady()) return;
+  try {
+    const pendingJobs = await prisma.reportJob.findMany({
+      where: { status: "PENDING" },
+      orderBy: [{ priority: "desc" }, { createdAt: "asc" }],
+      take: 100,
+    });
+    for (const job of pendingJobs) {
+      triggerReportWorker(job.attemptId, job.id);
+    }
+  } catch (err: any) {
+    logger.warn(`[Report Worker] Failed syncing pending DB jobs to BullMQ: ${err.message}`);
+  }
+}
+
+/**
  * Periodically cleans up jobs that have been in PROCESSING status for more than 2 minutes.
- * This handles runtime crashes of individual threads/nodes in a horizontally scaled cluster.
  */
 async function cleanStuckJobs() {
   try {
@@ -51,32 +183,36 @@ async function cleanStuckJobs() {
     const stuckJobs = await prisma.reportJob.findMany({
       where: {
         status: "PROCESSING",
-        startedAt: { lt: twoMinutesAgo }
-      }
+        startedAt: { lt: twoMinutesAgo },
+      },
     });
 
     if (stuckJobs.length > 0) {
-      logger.warn(`[Report Worker] Found ${stuckJobs.length} jobs stuck in PROCESSING for more than 2 minutes. Resetting to PENDING...`);
-
-      const attemptIds = stuckJobs.map(j => j.attemptId);
+      logger.warn(`[Report Worker] Found ${stuckJobs.length} jobs stuck in PROCESSING >2m. Resetting to PENDING...`);
+      const attemptIds = stuckJobs.map((j) => j.attemptId);
 
       await prisma.$transaction([
         prisma.reportJob.updateMany({
-          where: { id: { in: stuckJobs.map(j => j.id) } },
-          data: { status: "PENDING", startedAt: null }
+          where: { id: { in: stuckJobs.map((j) => j.id) } },
+          data: { status: "PENDING", startedAt: null },
         }),
         prisma.generatedReport.updateMany({
           where: { attemptId: { in: attemptIds } },
-          data: { status: "PROCESSING", errorMessage: null }
+          data: { status: "PROCESSING", errorMessage: null },
         }),
         prisma.assessmentResultSnapshot.updateMany({
           where: { attemptId: { in: attemptIds } },
-          data: { reportStatus: "PROCESSING" }
-        })
+          data: { reportStatus: "PROCESSING" },
+        }),
       ]);
 
-      // Trigger the worker to process recovered jobs immediately
-      void processNextJob();
+      if (isRedisReady()) {
+        for (const job of stuckJobs) {
+          triggerReportWorker(job.attemptId, job.id);
+        }
+      } else {
+        void processNextJob();
+      }
     }
   } catch (error: any) {
     logger.error(`[Report Worker] Error cleaning up stuck jobs: ${error.message}`);
@@ -84,15 +220,19 @@ async function cleanStuckJobs() {
 }
 
 /**
- * Process the next PENDING report job in the queue.
+ * Fallback DB-backed job processor (active when Redis/BullMQ is unavailable).
  */
 export async function processNextJob() {
+  if (bullWorker && isRedisReady()) {
+    // BullMQ handles execution when Redis is live
+    return;
+  }
+
   if (activeJobsCount >= MAX_CONCURRENT_JOBS) {
     return;
   }
 
   try {
-    // 1. Find the next pending job
     const job = await prisma.reportJob.findFirst({
       where: { status: "PENDING" },
       orderBy: [{ priority: "desc" }, { createdAt: "asc" }],
@@ -102,119 +242,30 @@ export async function processNextJob() {
       return;
     }
 
-    // 2. Atomically claim the job to prevent concurrent runs from picking the same job
     const affected = await prisma.reportJob.updateMany({
-      where: {
-        id: job.id,
-        status: "PENDING",
-      },
-      data: {
-        status: "PROCESSING",
-        startedAt: new Date(),
-        errorMessage: null,
-      },
+      where: { id: job.id, status: "PENDING" },
+      data: { status: "PROCESSING", startedAt: new Date(), errorMessage: null },
     });
 
     if (affected.count === 0) {
-      // Race condition: another thread claimed it. Check again immediately.
-      setTimeout(() => {
-        void processNextJob();
-      }, 0);
+      setTimeout(() => void processNextJob(), 0);
       return;
     }
 
-    // 3. Mark active job count incremented
     activeJobsCount++;
-    logger.info(`[Report Worker] Claimed job ${job.id} for attempt ${job.attemptId} (Active: ${activeJobsCount}/${MAX_CONCURRENT_JOBS})`);
+    logger.info(`[Report Worker DB] Claimed job ${job.id} for attempt ${job.attemptId} (Active: ${activeJobsCount}/${MAX_CONCURRENT_JOBS})`);
 
-    // 4. Trigger next check immediately to fill remaining capacity
     if (activeJobsCount < MAX_CONCURRENT_JOBS) {
-      setTimeout(() => {
-        void processNextJob();
-      }, 0);
+      setTimeout(() => void processNextJob(), 0);
     }
 
-    // Update result snapshot status to PROCESSING
-    await prisma.assessmentResultSnapshot.updateMany({
-      where: { attemptId: job.attemptId },
-      data: { reportStatus: "PROCESSING" },
-    });
-
     try {
-      const generated = await generateAssessmentReport(prisma, job.attemptId);
-
-      await prisma.$transaction(async (tx) => {
-        await tx.generatedReport.upsert({
-          where: { attemptId: job.attemptId },
-          update: {
-            filePath: generated.filePath,
-            fileName: generated.fileName,
-            status: "READY",
-            generatedAt: new Date(),
-            errorMessage: null,
-          },
-          create: {
-            attemptId: job.attemptId,
-            filePath: generated.filePath,
-            fileName: generated.fileName,
-            status: "READY",
-            generatedAt: new Date(),
-          },
-        });
-
-        await tx.assessmentResultSnapshot.update({
-          where: { attemptId: job.attemptId },
-          data: { reportStatus: "READY" },
-        });
-
-        await tx.reportJob.update({
-          where: { id: job.id },
-          data: {
-            status: "COMPLETED",
-            completedAt: new Date(),
-          },
-        });
-      });
-
-      logger.info(`[Report Worker] Successfully completed job ${job.id} for attempt ${job.attemptId}`);
-    } catch (err: any) {
-      const message = err instanceof Error ? err.message : String(err);
-      logger.error(`[Report Worker] Failed generating report for attempt ${job.attemptId}: ${message}`);
-
-      await prisma.$transaction(async (tx) => {
-        await tx.generatedReport.upsert({
-          where: { attemptId: job.attemptId },
-          update: {
-            status: "FAILED",
-            errorMessage: message,
-          },
-          create: {
-            attemptId: job.attemptId,
-            status: "FAILED",
-            errorMessage: message,
-          },
-        });
-
-        await tx.assessmentResultSnapshot.update({
-          where: { attemptId: job.attemptId },
-          data: { reportStatus: "FAILED" },
-        });
-
-        await tx.reportJob.update({
-          where: { id: job.id },
-          data: {
-            status: "FAILED",
-            completedAt: new Date(),
-            errorMessage: message,
-          },
-        });
-      });
+      await executeReportGeneration(job.attemptId, job.id);
+    } catch {
+      // Error already logged and persisted inside executeReportGeneration
     } finally {
-      // 5. Decrement active count and trigger next loop check immediately
       activeJobsCount--;
-      setTimeout(() => {
-        void processNextJob();
-      }, 0);
+      setTimeout(() => void processNextJob(), 0);
     }
   } catch (error: any) {
     logger.error(`[Report Worker] Critical error in worker loop: ${error.message}`);
@@ -222,33 +273,75 @@ export async function processNextJob() {
 }
 
 /**
- * Starts the report worker interval poll.
+ * Starts the BullMQ Report Worker (when Redis is available) or falls back to DB polling.
  */
 export function startReportWorker() {
-  if (workerTimer) return;
+  if (workerTimer || bullWorker) return;
 
-  logger.info("Initializing background Report Worker poll loop (5s interval)...");
+  void (async () => {
+    await resetStuckJobs();
+    const redisAvailable = await probeRedisConnection(1500);
 
-  // Clean up stuck processing jobs on startup
-  void resetStuckJobs().then(() => {
-    // Run once immediately
-    void processNextJob();
-  });
+    if (redisAvailable) {
+      bullWorker = new Worker<{ attemptId: string; reportJobId?: string }>(
+        REPORT_QUEUE_NAME,
+        async (job: Job<{ attemptId: string; reportJobId?: string }>) => {
+          logger.info(`[BullMQ ReportWorker] Processing job ${job.id} for attempt ${job.data.attemptId}`);
+          await executeReportGeneration(job.data.attemptId, job.data.reportJobId);
+        },
+        {
+          connection: getBullMQConnectionOptions(),
+          concurrency: MAX_CONCURRENT_JOBS,
+          lockDuration: 120000,
+          stalledInterval: 30000,
+        }
+      );
 
-  // Set periodic poll
-  workerTimer = setInterval(() => {
-    void processNextJob();
-    void cleanStuckJobs();
-  }, 5000);
+      bullWorker.on("failed", (job, err) => {
+        logger.error(`[BullMQ ReportWorker] Job ${job?.id} failed: ${err.message}`);
+      });
+
+      bullWorker.on("error", (err) => {
+        logger.warn(`[BullMQ ReportWorker] Worker error: ${err.message}`);
+      });
+
+      logger.info(`[BullMQ ReportWorker] Started with concurrency=${MAX_CONCURRENT_JOBS}`);
+      startAnswerSyncWorker();
+      await syncPendingDbJobsToBullMQ();
+
+      // Periodic stuck-job safeguard
+      workerTimer = setInterval(() => {
+        void cleanStuckJobs();
+      }, 30000);
+    } else {
+      logger.info(`[Report Worker] Redis offline — running PostgreSQL fallback poll loop (5s interval, concurrency=${MAX_CONCURRENT_JOBS}).`);
+      void processNextJob();
+      workerTimer = setInterval(() => {
+        void processNextJob();
+        void cleanStuckJobs();
+      }, 5000);
+    }
+  })();
 }
 
 /**
- * Stops the report worker poll.
+ * Stops the BullMQ worker, fallback poll loop, and closes shared Puppeteer browser.
  */
-export function stopReportWorker() {
+export async function stopReportWorker() {
   if (workerTimer) {
     clearInterval(workerTimer);
     workerTimer = null;
-    logger.info("Stopped background Report Worker poll.");
   }
+  if (bullWorker) {
+    try {
+      await bullWorker.close();
+    } catch {
+      // Ignore close errors
+    }
+    bullWorker = null;
+  }
+  await stopAnswerSyncWorker();
+  await closeReportQueue();
+  await closeBrowserInstance();
+  logger.info("Stopped Report Worker and closed Puppeteer browser.");
 }

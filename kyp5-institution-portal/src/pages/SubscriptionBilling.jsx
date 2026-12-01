@@ -30,6 +30,7 @@ import {
   useTenantDashboardQuery,
   useCreateCheckoutMutation,
   useVerifyPaymentMutation,
+  useQuotaTopUpPacksQuery,
   useQuotaTopUpCheckoutMutation,
   useVerifyQuotaTopUpMutation,
 } from "../hooks/useTenantData";
@@ -66,6 +67,7 @@ export default function SubscriptionBilling() {
 
   const createCheckoutMutation = useCreateCheckoutMutation();
   const verifyPaymentMutation = useVerifyPaymentMutation();
+  const { data: quotaPacks = [], isLoading: isQuotaPacksLoading } = useQuotaTopUpPacksQuery();
   const quotaTopUpCheckoutMutation = useQuotaTopUpCheckoutMutation();
   const verifyQuotaTopUpMutation = useVerifyQuotaTopUpMutation();
 
@@ -75,8 +77,14 @@ export default function SubscriptionBilling() {
 
   // Quota Top-Up State
   const [quotaModalOpen, setQuotaModalOpen] = useState(false);
-  const [selectedTopUpSeats, setSelectedTopUpSeats] = useState(100);
+  const [selectedTopUpPackId, setSelectedTopUpPackId] = useState(null);
   const [isPurchasingQuota, setIsPurchasingQuota] = useState(false);
+
+  const selectedQuotaPack =
+    quotaPacks.find((p) => p.id === selectedTopUpPackId) ||
+    quotaPacks.find((p) => p.seats === 100) ||
+    quotaPacks[0] ||
+    null;
 
   // Invoice Management State
   const [selectedInvoice, setSelectedInvoice] = useState(null);
@@ -363,11 +371,18 @@ export default function SubscriptionBilling() {
     }
   };
 
-  const handleTopUpQuota = async (seats) => {
+  const handleTopUpQuota = async (pack) => {
+    if (!pack) {
+      toast.error("Please select a valid quota pack.");
+      return;
+    }
     setIsPurchasingQuota(true);
     try {
       toast.loading("Initializing Razorpay checkout for student quota...", { id: "topup-checkout" });
-      const checkoutRes = await quotaTopUpCheckoutMutation.mutateAsync({ seats });
+      const checkoutRes = await quotaTopUpCheckoutMutation.mutateAsync({
+        packId: pack.id,
+        seats: pack.seats,
+      });
       toast.dismiss("topup-checkout");
 
       const orderData = checkoutRes.data;
@@ -1203,49 +1218,64 @@ export default function SubscriptionBilling() {
           </DialogHeader>
 
           <div className="space-y-4 py-4">
-            <div className="grid grid-cols-2 gap-3">
-              {[
-                { seats: 50, price: 2500, perSeat: 50, badge: "Starter Pack" },
-                { seats: 100, price: 4500, perSeat: 45, badge: "Popular (Save 10%)" },
-                { seats: 250, price: 10000, perSeat: 40, badge: "Save 20%" },
-                { seats: 500, price: 17500, perSeat: 35, badge: "Best Value (Save 30%)" },
-              ].map((pack) => (
-                <div
-                  key={pack.seats}
-                  onClick={() => setSelectedTopUpSeats(pack.seats)}
-                  className={`border rounded-xl p-3.5 cursor-pointer transition-all ${
-                    selectedTopUpSeats === pack.seats
-                      ? "border-primary bg-primary/5 ring-2 ring-primary/20"
-                      : "border-border hover:bg-muted/40"
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-1.5">
-                    <Badge variant="outline" className="text-[10px] font-bold">
-                      {pack.badge}
-                    </Badge>
-                  </div>
-                  <p className="text-xl font-black">+{pack.seats} Seats</p>
-                  <p className="text-sm font-semibold text-primary mt-1">
-                    ₹{pack.price.toLocaleString()}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground">
-                    ₹{pack.perSeat} per student
-                  </p>
-                </div>
-              ))}
-            </div>
+            {isQuotaPacksLoading ? (
+              <div className="py-8 text-center text-xs text-muted-foreground">
+                <Loader2 className="h-5 w-5 animate-spin mx-auto mb-2 text-primary" />
+                Loading available student quota packs...
+              </div>
+            ) : quotaPacks.length === 0 ? (
+              <div className="py-8 text-center text-xs text-muted-foreground border rounded-xl">
+                No quota top-up packs are currently active. Please contact support.
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3">
+                {quotaPacks.map((pack) => {
+                  const isSelected = selectedQuotaPack?.id === pack.id;
+                  const perSeat =
+                    pack.perSeat ?? Math.round((pack.price / (pack.seats || 1)) * 100) / 100;
+                  return (
+                    <div
+                      key={pack.id}
+                      onClick={() => setSelectedTopUpPackId(pack.id)}
+                      className={`border rounded-xl p-3.5 cursor-pointer transition-all ${
+                        isSelected
+                          ? "border-primary bg-primary/5 ring-2 ring-primary/20"
+                          : "border-border hover:bg-muted/40"
+                      }`}
+                    >
+                      {pack.badgeText && (
+                        <div className="flex items-center justify-between mb-1.5">
+                          <Badge variant="outline" className="text-[10px] font-bold">
+                            {pack.badgeText}
+                          </Badge>
+                        </div>
+                      )}
+                      <p className="text-xl font-black">+{pack.seats} Seats</p>
+                      <p className="text-sm font-semibold text-primary mt-1">
+                        ₹{Number(pack.price).toLocaleString()}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        ₹{perSeat} per student
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
-            <div className="p-3 bg-muted/40 rounded-lg border text-xs text-muted-foreground space-y-1">
-              <p className="font-semibold text-foreground flex items-center gap-1.5">
-                <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                Instant Automatic Activation
-              </p>
-              <p>
-                Upon payment confirmation, your quota limit will be updated from{" "}
-                <strong>{seatLimit}</strong> to{" "}
-                <strong>{seatLimit + selectedTopUpSeats}</strong> students.
-              </p>
-            </div>
+            {selectedQuotaPack && (
+              <div className="p-3 bg-muted/40 rounded-lg border text-xs text-muted-foreground space-y-1">
+                <p className="font-semibold text-foreground flex items-center gap-1.5">
+                  <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                  Instant Automatic Activation
+                </p>
+                <p>
+                  Upon payment confirmation, your quota limit will be updated from{" "}
+                  <strong>{seatLimit}</strong> to{" "}
+                  <strong>{seatLimit + selectedQuotaPack.seats}</strong> students.
+                </p>
+              </div>
+            )}
           </div>
 
           <DialogFooter>
@@ -1257,24 +1287,18 @@ export default function SubscriptionBilling() {
               Cancel
             </Button>
             <Button
-              onClick={() => handleTopUpQuota(selectedTopUpSeats)}
-              disabled={isPurchasingQuota}
+              onClick={() => handleTopUpQuota(selectedQuotaPack)}
+              disabled={isPurchasingQuota || !selectedQuotaPack}
               className="gap-2"
             >
               {isPurchasingQuota ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" /> Processing...
                 </>
+              ) : selectedQuotaPack ? (
+                `Pay ₹${Number(selectedQuotaPack.price).toLocaleString()} & Add ${selectedQuotaPack.seats} Seats`
               ) : (
-                `Pay ₹${(
-                  selectedTopUpSeats === 50
-                    ? 2500
-                    : selectedTopUpSeats === 100
-                    ? 4500
-                    : selectedTopUpSeats === 250
-                    ? 10000
-                    : 17500
-                ).toLocaleString()} & Add ${selectedTopUpSeats} Seats`
+                "Select a Quota Pack"
               )}
             </Button>
           </DialogFooter>

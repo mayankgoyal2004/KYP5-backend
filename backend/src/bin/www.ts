@@ -10,6 +10,7 @@ import {
   startReportWorker,
   stopReportWorker,
 } from "../lib/report/reportWorker.js";
+import { closeRedisConnections } from "../lib/redis.js";
 
 /**
  * Get port from environment and store in Express.
@@ -96,7 +97,8 @@ function onListening() {
   console.log(`🌍 Environment: ${process.env.NODE_ENV || "development"}\n`);
 }
 
-function shutdownScheduler() {
+async function shutdownScheduler() {
   stopExamAttemptTimeoutScheduler();
-  stopReportWorker();
+  await stopReportWorker();
+  await closeRedisConnections();
 }

@@ -27,6 +27,7 @@ import {
 } from "@/hooks/usePricing";
 import { PermissionGate } from "@/components/auth/PermissionGate";
 import { MainLayout } from "@/components/layout/MainLayout";
+import { QuotaTopUpPacksSection } from "@/components/pricing/QuotaTopUpPacksSection";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -759,6 +760,11 @@ export default function PricingPlansPage() {
             </div>
           </div>
         )}
+
+        {/* Student Quota Top-Up Packs Section */}
+        <div className="pt-4 border-t border-border/60">
+          <QuotaTopUpPacksSection />
+        </div>
       </div>
 
       {/* CREATE DIALOG */}

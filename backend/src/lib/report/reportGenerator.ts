@@ -1,7 +1,7 @@
 import fs from "fs/promises";
 import path from "path";
 import Handlebars from "handlebars";
-import puppeteer from "puppeteer";
+import puppeteer, { type Browser } from "puppeteer";
 
 // Caches to optimize performance and prevent redundant file I/O
 let compiledTemplate: Handlebars.TemplateDelegate | null = null;
@@ -9,6 +9,58 @@ let reportCss: string = "";
 const imageCache: Record<string, string> = {};
 let chartJsScript: string = "";
 let chartDataLabelsScript: string = "";
+
+// Shared singleton Puppeteer browser instance for high-throughput PDF generation
+let sharedBrowser: Browser | null = null;
+let browserLaunchPromise: Promise<Browser> | null = null;
+
+async function getBrowserInstance(): Promise<Browser> {
+  if (sharedBrowser && sharedBrowser.connected) {
+    return sharedBrowser;
+  }
+
+  if (browserLaunchPromise) {
+    return browserLaunchPromise;
+  }
+
+  browserLaunchPromise = puppeteer
+    .launch({
+      headless: true,
+      args: [
+        "--no-sandbox",
+        "--disable-setuid-sandbox",
+        "--disable-dev-shm-usage",
+        "--disable-gpu",
+        "--no-first-run",
+      ],
+    })
+    .then((browser) => {
+      sharedBrowser = browser;
+      browser.on("disconnected", () => {
+        if (sharedBrowser === browser) {
+          sharedBrowser = null;
+        }
+      });
+      return browser;
+    })
+    .finally(() => {
+      browserLaunchPromise = null;
+    });
+
+  return browserLaunchPromise;
+}
+
+export async function closeBrowserInstance(): Promise<void> {
+  if (sharedBrowser) {
+    const browserToClose = sharedBrowser;
+    sharedBrowser = null;
+    try {
+      await browserToClose.close();
+    } catch {
+      // Ignore close errors during shutdown
+    }
+  }
+}
 
 function asList(value: any) {
   return Array.isArray(value) ? value : [];
@@ -29,6 +81,42 @@ Handlebars.registerHelper(
 Handlebars.registerHelper("eq", function (this: any, a: any, b: any, options: any) {
   return a === b ? options.fn(this) : options.inverse(this);
 });
+
+const svgCache: Record<string, string> = {};
+
+/**
+ * Loads a static SVG from the local public/report-assets/svg directory and base64 encodes it.
+ */
+async function getBase64Svg(filename: string): Promise<string> {
+  if (svgCache[filename]) return svgCache[filename];
+  try {
+    const filePath = path.join(
+      process.cwd(),
+      "public",
+      "report-assets",
+      "svg",
+      filename,
+    );
+    const data = await fs.readFile(filePath);
+    const base64 = `data:image/svg+xml;base64,${data.toString("base64")}`;
+    svgCache[filename] = base64;
+    return base64;
+  } catch (err) {
+    console.error(`[Report Generator] Failed to load SVG ${filename}:`, err);
+    return "";
+  }
+}
+
+function pickSvgFilename(label: string): string {
+  const lower = (label || "").toLowerCase();
+  if (lower.includes("dent")) return "dental.svg";
+  if (lower.includes("bio") || lower.includes("genet") || lower.includes("dna")) return "dna.svg";
+  if (lower.includes("med") || lower.includes("health") || lower.includes("clin") || lower.includes("pcb")) return "health.svg";
+  if (lower.includes("eng") || lower.includes("soft") || lower.includes("tech") || lower.includes("stat") || lower.includes("pcm") || lower.includes("code")) return "code.svg";
+  if (lower.includes("bank") || lower.includes("account") || lower.includes("finan") || lower.includes("comm") || lower.includes("analyt")) return "finance.svg";
+  if (lower.includes("teach") || lower.includes("manage") || lower.includes("design") || lower.includes("art") || lower.includes("human") || lower.includes("people")) return "people.svg";
+  return "compass.svg";
+}
 
 /**
  * Loads a static image from the local public assets directory and base64 encodes it.
@@ -211,24 +299,33 @@ export async function generateAssessmentReport(
     chartDataLabelsScript = await getJsLibrary("chartjs-plugin-datalabels.js");
   }
 
-  // Define default values
+  // Define default values matching the Heritage editorial report
   const fallbackTemplate = {
-    coverTitle: "STREAM IDENTIFIER",
-    page7Heading: "Domain Aptitude Assessment based on Intrinsic Factors",
-    coverSubtitle: "Personalized student analysis",
-    disclaimerText: "",
-    aboutUsContent: "",
-    importanceContent: "",
-    resultIntro: "Your result is based on normalized group scoring.",
+    coverTitle: "Stream Identifier",
+    page7Heading: "Domain Aptitude Assessment based on intrinsic factors. These are illustrative career options, not rankings.",
+    coverSubtitle: "A personalized guide to subject streams and career exploration.",
+    disclaimerText:
+      "The information provided herein is confidential, privileged and protected by work-product immunity and laws related to intellectual property. The contents reflect evaluations derived from psychometric analysis and interpretation by experts. This publication is for informational purposes only. Discuss individual concerns and circumstances with a qualified counselor before making decisions affecting health or welfare. KYP5 accepts no liability for actions taken solely on the basis of this report unless confirmed in writing.",
+    aboutUsContent:
+      "Our mission is to empower individuals to unlock their potential and navigate their unique journeys with confidence. We believe everyone possesses inherent strengths and talents waiting to be discovered.",
+    importanceContent:
+      "A choice of subjects can influence the direction of later education and career. The KYP5 General Aptitude Assessment is intended to support that decision by considering aptitude, temperament and natural propensities.",
+    resultIntro:
+      "The percentages reproduce the relative distribution displayed in the assessment. They are not probabilities of admission, measures of intelligence, or guarantees of career success.",
     recommendationIntro:
-      "Based on this profile, the following next steps are recommended.",
+      "After finishing school, consider a specific area of study at graduate or postgraduate level. KYP5 recommends further evaluative assessments and consultation with accredited KYP5 consultants.",
     recommendedTest: "KYP5 LIFE Interpretive Analysis (KLIA)",
   };
 
   const config = (attempt.assessmentVersion?.config as any) || {};
   const versionTemplate =
     config.reportTemplate || attempt.test.reportTemplate || {};
-  const template = { ...fallbackTemplate, ...versionTemplate };
+  const template: any = {
+    ...fallbackTemplate,
+    ...Object.fromEntries(
+      Object.entries(versionTemplate).filter(([, v]) => v !== null && v !== undefined && v !== "")
+    ),
+  };
   const result = attempt.assessmentResult;
 
   // Query active groups to override colors with live colors
@@ -272,26 +369,106 @@ export async function generateAssessmentReport(
     }
   }
 
+  const coverTitleText = template.coverTitle || testInfo.title || "Stream Identifier";
   const branding = {
     logoUrl: resolvedLogoUrl,
     logoBase64: resolvedLogoUrl,
+    hasCustomInstitutionLogo: Boolean(institution && institution.logoUrl),
+    institutionName: (institution && institution.name) || "KYP5",
     phone1: (institution && institution.phone1) || brandingConfig.phone1 || "+91 85688 05400",
     phone2: (institution && institution.phone2) || brandingConfig.phone2 || "+91 98788 53633",
     email: (institution && institution.email) || brandingConfig.email || "info@kyp5.com",
-    coverTitle: template.coverTitle || testInfo.title || "STREAM IDENTIFIER",
-    page7Heading: template.page7Heading || "Domain Aptitude Assessment based on Intrinsic Factors",
+    coverTitle: coverTitleText,
+    coverTitleUpper: String(coverTitleText).toUpperCase(),
+    coverSubtitle: template.coverSubtitle,
+    page7Heading: template.page7Heading,
     resultFormat: testInfo.resultFormat || "PIE",
   };
 
-  // Convert images to base64 dynamically so they load 100% reliably in headless Puppeteer
-  const [bgKyo5Base64, whyBase64, assesmentBase64, importanceBase64, css] =
-    await Promise.all([
-      getBase64Image("bg-kyo5.png"),
-      getBase64Image("why.png"),
-      getBase64Image("assesment.png"),
-      getBase64Image("importance.png"),
-      getReportCss(),
-    ]);
+  // Convert images & Heritage SVGs to base64 dynamically so they load 100% reliably in headless Puppeteer
+  const [
+    bgKyo5Base64,
+    whyBase64,
+    assesmentBase64,
+    importanceBase64,
+    css,
+    svgStudentJourney,
+    svgGuidedLearning,
+    svgSpark,
+    svgCompass,
+    svgPerson,
+    svgFlag,
+    svgBook,
+    svgCheck,
+    svgHealth,
+    svgDental,
+    svgDna,
+    svgCode,
+    svgFinance,
+    svgPeople,
+    svgClinicalScience,
+    svgStreamDistribution,
+  ] = await Promise.all([
+    getBase64Image("bg-kyo5.png"),
+    getBase64Image("why.png"),
+    getBase64Image("assesment.png"),
+    getBase64Image("importance.png"),
+    getReportCss(),
+    getBase64Svg("student-journey.svg"),
+    getBase64Svg("guided-learning.svg"),
+    getBase64Svg("spark.svg"),
+    getBase64Svg("compass.svg"),
+    getBase64Svg("person.svg"),
+    getBase64Svg("flag.svg"),
+    getBase64Svg("book.svg"),
+    getBase64Svg("check.svg"),
+    getBase64Svg("health.svg"),
+    getBase64Svg("dental.svg"),
+    getBase64Svg("dna.svg"),
+    getBase64Svg("code.svg"),
+    getBase64Svg("finance.svg"),
+    getBase64Svg("people.svg"),
+    getBase64Svg("clinical-science.svg"),
+    getBase64Svg("stream-distribution.svg"),
+  ]);
+
+  const svgsByFile: Record<string, string> = {
+    "student-journey.svg": svgStudentJourney,
+    "guided-learning.svg": svgGuidedLearning,
+    "spark.svg": svgSpark,
+    "compass.svg": svgCompass,
+    "person.svg": svgPerson,
+    "flag.svg": svgFlag,
+    "book.svg": svgBook,
+    "check.svg": svgCheck,
+    "health.svg": svgHealth,
+    "dental.svg": svgDental,
+    "dna.svg": svgDna,
+    "code.svg": svgCode,
+    "finance.svg": svgFinance,
+    "people.svg": svgPeople,
+    "clinical-science.svg": svgClinicalScience,
+    "stream-distribution.svg": svgStreamDistribution,
+  };
+
+  const svgs = {
+    studentJourney: svgStudentJourney,
+    guidedLearning: svgGuidedLearning,
+    spark: svgSpark,
+    compass: svgCompass,
+    person: svgPerson,
+    flag: svgFlag,
+    book: svgBook,
+    check: svgCheck,
+    health: svgHealth,
+    dental: svgDental,
+    dna: svgDna,
+    code: svgCode,
+    finance: svgFinance,
+    people: svgPeople,
+    clinicalScience: svgClinicalScience,
+    streamDistribution: svgStreamDistribution,
+  };
 
   // Map groups into Chart.js format
   const chartLabels = rankedGroups
@@ -394,8 +571,8 @@ export async function generateAssessmentReport(
   }
 
   // Fetch and format domain details for all processed groups
-  const domainDetails = [];
-  for (const group of groupsToProcess) {
+  const domainDetails: any[] = [];
+  for (const [idx, group] of groupsToProcess.entries()) {
     const subgroups = await prismaClient.assessmentSubGroup.findMany({
       where: {
         groupId: group.groupId || group.id,
@@ -416,42 +593,123 @@ export async function generateAssessmentReport(
       }
     }
 
+    const clusterTitle = groupCluster || group.name || "Career Cluster";
+    const clusterSvgFile = pickSvgFilename(`${clusterTitle} ${group.name}`);
+    const careersList = subgroups.map((sub: any) => ({
+      name: sub.name,
+      value: sub.description || "",
+      iconDataUri: svgsByFile[pickSvgFilename(sub.name)] || svgs.compass,
+    }));
+
     const groupClusters = [
       {
-        groupCluster: groupCluster || "",
-        careers: subgroups.map((sub: any) => ({
-          name: sub.name,
-          value: sub.description || "",
-        })),
+        groupCluster: clusterTitle,
+        careers: careersList,
       }
     ];
 
     domainDetails.push({
       id: group.groupId || group.id,
       name: group.name,
+      isPrimary: idx === 0,
       color: groupColorsMap.get(group.groupId || group.id) || group.color || "#0b73c8",
       description: description || "",
       clusters: groupClusters,
-      groupCluster: groupCluster || "",
+      groupCluster: clusterTitle,
+      clusterTitle,
+      iconDataUri: svgsByFile[clusterSvgFile] || svgs.compass,
+      careers: careersList,
     });
   }
+
+  // Build Heritage stream distribution bars & zero-score footnote dynamically
+  const barPalette = ["#39765D", "#B68D40", "#5F8D7B", "#8FA89B", "#6D7B74"];
+  const rankedGroupsFormatted = (rankedGroups.length > 0 ? rankedGroups : groupsToProcess).map(
+    (rg: any, idx: number) => {
+      const pct = Number(rg.percentage ?? 0);
+      const isZero = pct <= 0.01;
+      return {
+        name: rg.name,
+        percentage: pct,
+        percentageFormatted: isZero ? "0" : pct.toFixed(1),
+        percentageLabel: isZero ? "0%*" : `${pct.toFixed(1)}%`,
+        barWidth: isZero ? 0 : Math.max(4, Math.min(100, pct)),
+        barColor: barPalette[idx % barPalette.length],
+        isZero,
+        isFirst: idx === 0,
+      };
+    }
+  );
+
+  const primaryGroupFormatted = rankedGroupsFormatted[0] || {
+    name: domainDetails[0]?.name || "Assessment Profile",
+    percentageFormatted: "0",
+    percentageLabel: "0%",
+  };
+
+  const zeroGroups = rankedGroupsFormatted.filter((g: any) => g.isZero).map((g: any) => g.name);
+  const zeroGroupsFootnote =
+    zeroGroups.length === 1
+      ? `* ${zeroGroups[0]} had no visible share in this distribution.`
+      : zeroGroups.length > 1
+      ? `* ${zeroGroups.slice(0, -1).join(", ")} and ${zeroGroups[zeroGroups.length - 1]} had no visible share in this distribution.`
+      : "";
+
+  const winningDomain = domainDetails[0] || null;
+  const rawClusterTitle = winningDomain?.clusterTitle || winningDomain?.name || "Recommended Cluster";
+  const clusterPhrase = rawClusterTitle.toLowerCase().includes("cluster")
+    ? rawClusterTitle
+    : `${rawClusterTitle} cluster`;
+  const primaryCluster = {
+    title: rawClusterTitle,
+    phrase: clusterPhrase,
+    subItemsLine:
+      winningDomain?.careers?.length > 0
+        ? winningDomain.careers.map((c: any) => c.name).slice(0, 4).join(" / ")
+        : winningDomain?.description || "Tailored career pathways based on your aptitude",
+    heroIconDataUri:
+      winningDomain && pickSvgFilename(winningDomain.clusterTitle) === "health.svg"
+        ? svgs.clinicalScience
+        : winningDomain?.iconDataUri || svgs.clinicalScience,
+    careers: (winningDomain?.careers || []).slice(0, 4),
+  };
+
+  const studentNameRaw = attempt.user.name || "Student";
+  const studentInitial = studentNameRaw.trim().charAt(0).toUpperCase() || "S";
 
   // Prepare dynamic data object
   const html = compiledTemplate({
     template,
     branding,
+    svgs,
     test: testInfo,
     domainDetails,
-    winningGroup: domainDetails[0] || null,
+    winningGroup: winningDomain,
+    primaryGroup: primaryGroupFormatted,
+    primaryCluster,
+    rankedGroupsFormatted,
+    zeroGroupsFootnote,
     student: {
       ...attempt.user,
-      dateOfBirth: formatDate(attempt.user.dateOfBirth),
+      name: studentNameRaw,
+      initial: studentInitial,
+      gender: attempt.user.gender || "-",
+      fatherName: attempt.user.fatherName || "-",
+      motherName: attempt.user.motherName || "-",
+      phone: attempt.user.phone || "-",
+      email: attempt.user.email || "-",
+      schoolCode:
+        attempt.user.teacherReferrer ||
+        institution?.referralCode ||
+        attempt.user.schoolInstitute ||
+        "-",
+      dateOfBirth: formatDate(attempt.user.dateOfBirth) || "-",
       address:
         [attempt.user.address, attempt.user.city, attempt.user.state]
           .filter(Boolean)
           .join(", ") ||
         attempt.user.address ||
-        "",
+        "-",
     },
     attempt,
     result,
@@ -481,20 +739,15 @@ export async function generateAssessmentReport(
   const fileName = `${safeName}-${attempt.id}.pdf`;
   const filePath = path.join(reportsDir, fileName);
 
-  const browser = await puppeteer.launch({
-    headless: true,
-    args: [
-      "--no-sandbox",
-      "--disable-setuid-sandbox",
-      "--disable-dev-shm-usage",
-    ],
-  });
+  const browser = await getBrowserInstance();
+  const context = await browser.createBrowserContext();
 
   try {
-    const page = await browser.newPage();
-    
-    // Attach logs and error capture
-    page.on("console", (msg: any) => console.log("[Puppeteer Page Log]:", msg.text()));
+    const page = await context.newPage();
+
+    if (process.env.DEBUG_PUPPETEER === "true") {
+      page.on("console", (msg: any) => console.log("[Puppeteer Page Log]:", msg.text()));
+    }
     page.on("pageerror", (err: any) => console.error("[Puppeteer Page Error]:", err?.message || err));
 
     // Using load instead of networkidle0 as we have no external script loads now (they are local/inlined).
@@ -507,7 +760,7 @@ export async function generateAssessmentReport(
       preferCSSPageSize: true,
     });
   } finally {
-    await browser.close();
+    await context.close().catch(() => {});
   }
 
   return {

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { MainLayout } from "@/components/layout/MainLayout";
+import { QuotaTopUpPacksSection } from "@/components/pricing/QuotaTopUpPacksSection";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -826,6 +827,10 @@ export default function InstitutionSubscriptionsPage() {
               <FileText className="h-3.5 w-3.5" />
               <span>Invoices & Transactions</span>
             </TabsTrigger>
+            <TabsTrigger value="quota-packs" className="rounded-lg text-xs font-semibold gap-1.5">
+              <Plus className="h-3.5 w-3.5" />
+              <span>Quota Top-Up Packs</span>
+            </TabsTrigger>
           </TabsList>
 
           {/* Search & Filter Bar */}
@@ -841,7 +846,7 @@ export default function InstitutionSubscriptionsPage() {
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
-              {activeTab !== "invoices" && (
+              {activeTab !== "invoices" && activeTab !== "quota-packs" && (
                 <>
                   <Select value={planFilter} onValueChange={setPlanFilter}>
                     <SelectTrigger className="w-[140px] text-xs rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800">
@@ -1471,6 +1476,11 @@ export default function InstitutionSubscriptionsPage() {
                 )}
               </div>
             )}
+          </TabsContent>
+
+          {/* ─── TAB 4: Student Quota Top-Up Packs Management ─── */}
+          <TabsContent value="quota-packs" className="space-y-4">
+            <QuotaTopUpPacksSection />
           </TabsContent>
         </Tabs>
       </div>

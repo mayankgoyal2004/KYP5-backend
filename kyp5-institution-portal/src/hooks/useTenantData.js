@@ -421,11 +421,25 @@ export function useRegenerateTenantTestLinkMutation() {
   });
 }
 
+// 29b. Dynamic Student Quota Top-Up Packs Query
+export function useQuotaTopUpPacksQuery() {
+  return useQuery({
+    queryKey: ["quota-topup-packs"],
+    queryFn: async () => {
+      const res = await api.get("/institution/billing/quota-topup/packs");
+      return res.data?.data || [];
+    },
+  });
+}
+
 // 30. Quota Top-Up Checkout Mutation
 export function useQuotaTopUpCheckoutMutation() {
   return useMutation({
-    mutationFn: async ({ seats }) => {
-      const res = await api.post("/institution/billing/quota-topup/checkout", { seats });
+    mutationFn: async ({ packId, seats }) => {
+      const res = await api.post("/institution/billing/quota-topup/checkout", {
+        packId,
+        seats,
+      });
       return res.data;
     },
   });

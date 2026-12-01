@@ -382,46 +382,71 @@ export default function ResultDetailPage() {
               if (!question) return null;
               const selectedOptionIds = getSelectedOptionIds(answer);
               const isUnanswered = selectedOptionIds.length === 0;
+              const isPsychometric = !!attempt.assessmentResult;
+              const awardedPts =
+                answer.pointsAwarded ?? answer.marksAwarded ?? 0;
+              const maxPts = answer.maxPoints ?? question.marks ?? 0;
+              const cardRingClass = isPsychometric
+                ? isUnanswered
+                  ? "ring-gray-200 bg-muted/10"
+                  : "ring-primary/25 bg-primary/[0.02]"
+                : answer.isCorrect
+                  ? "ring-emerald-200 bg-emerald-50/10"
+                  : isUnanswered
+                    ? "ring-gray-200 bg-muted/10"
+                    : "ring-red-200 bg-red-50/10";
+              const qBadgeClass = isPsychometric
+                ? isUnanswered
+                  ? "bg-muted text-muted-foreground"
+                  : "bg-primary/10 text-primary"
+                : answer.isCorrect
+                  ? "bg-emerald-100 text-emerald-700"
+                  : isUnanswered
+                    ? "bg-muted text-muted-foreground"
+                    : "bg-red-100 text-red-700";
 
               return (
                 <Card
                   key={answer.id || idx}
-                  className={`overflow-hidden border-none ring-1 ${
-                    answer.isCorrect
-                      ? "ring-emerald-200 bg-emerald-50/10"
-                      : isUnanswered
-                        ? "ring-gray-200 bg-muted/10"
-                        : "ring-red-200 bg-red-50/10"
-                  }`}
+                  className={`overflow-hidden border-none ring-1 ${cardRingClass}`}
                 >
                   <CardContent className="p-4">
                     <div className="flex items-start gap-4">
                       <div
-                        className={`h-10 w-10 shrink-0 rounded-lg flex items-center justify-center font-bold font-mono text-sm ${
-                          answer.isCorrect
-                            ? "bg-emerald-100 text-emerald-700"
-                            : isUnanswered
-                              ? "bg-muted text-muted-foreground"
-                              : "bg-red-100 text-red-700"
-                        }`}
+                        className={`h-10 w-10 shrink-0 rounded-lg flex items-center justify-center font-bold font-mono text-sm ${qBadgeClass}`}
                       >
                         Q{question.order || idx + 1}
                       </div>
                       <div className="flex-1 space-y-3">
-                        <div className="flex justify-between items-start">
+                        <div className="flex justify-between items-start gap-3">
                           <h4 className="text-sm font-semibold leading-relaxed">
                             {question.text}
                           </h4>
-                          <div className="text-right">
+                          <div className="text-right shrink-0">
                             <Badge
                               variant="outline"
                               className="text-[10px] uppercase"
                             >
-                              {question.type}
+                              {question.type || (isPsychometric ? "Psychometric" : "Single Choice")}
                             </Badge>
-                            <p className="text-[10px] text-muted-foreground mt-1">
-                              {question.marks} Points
+                            <p className="text-xs font-bold text-foreground mt-1">
+                              {maxPts > 0
+                                ? `${awardedPts} / ${maxPts} Points`
+                                : `${awardedPts} Points`}
                             </p>
+                            {Array.isArray(answer.scoreBreakdown) &&
+                              answer.scoreBreakdown.length > 0 && (
+                                <div className="flex flex-wrap justify-end gap-1 mt-1">
+                                  {answer.scoreBreakdown.map((sb: any, sIdx: number) => (
+                                    <span
+                                      key={sIdx}
+                                      className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-primary/10 text-primary"
+                                    >
+                                      {sb.groupName}: +{sb.score}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
                           </div>
                         </div>
 

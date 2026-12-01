@@ -8,12 +8,15 @@ import {
   enqueueReportJob,
   triggerReportWorker,
 } from "./report/reportQueue.js";
+import { flushRedisAnswersToDb, invalidateAttemptCache } from "./examRedis.js";
 
 /**
  * Auto-submit an expired assessment attempt.
  * No recovery or time-extension logic — strict enforcement.
  */
 export async function autoGradeExpiredAttempt(attemptId: string) {
+  await flushRedisAnswersToDb(prisma, attemptId);
+
   const attempt = await prisma.testAttempt.findUnique({
     where: { id: attemptId },
     include: {
@@ -61,7 +64,8 @@ export async function autoGradeExpiredAttempt(attemptId: string) {
     });
   });
 
-  triggerReportWorker();
+  await invalidateAttemptCache(attemptId);
+  triggerReportWorker(attemptId);
   return true;
 }
 

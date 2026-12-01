@@ -15,6 +15,10 @@ import {
   updateAdminPaymentOrderStatus,
   getAdminReconciliationReport,
   reconcileSubscriptionsAndPayments,
+  getAdminQuotaPacks,
+  createAdminQuotaPack,
+  updateAdminQuotaPack,
+  deleteAdminQuotaPack,
 } from "../../../controllers/adminSubscriptions.controller.js";
 
 const router = Router();
@@ -44,5 +48,11 @@ router.put("/orders/:id", updateAdminPaymentOrderStatus);
 // Payment Integrity & Reconciliation Report
 router.get("/reconciliation-report", getAdminReconciliationReport);
 router.post("/reconcile", reconcileSubscriptionsAndPayments);
+
+// Student Quota Top-Up Packs Management
+router.get("/quota-packs", getAdminQuotaPacks);
+router.post("/quota-packs", createAdminQuotaPack);
+router.put("/quota-packs/:id", updateAdminQuotaPack);
+router.delete("/quota-packs/:id", deleteAdminQuotaPack);
 
 export default router;

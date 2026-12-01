@@ -105,9 +105,9 @@ export function Header({ title }) {
 
   return (
     <header className="sticky top-0 z-30 h-16 border-b border-border/50 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/70">
-      <div className="flex h-full items-center justify-between px-6">
+      <div className="flex h-full items-center justify-between gap-4 px-6">
         {/* Search Input */}
-        <div ref={searchRef} className="hidden md:flex w-full max-w-md relative">
+        <div ref={searchRef} className="hidden md:flex flex-1 max-w-xs xl:max-w-md relative">
           <div className="relative w-full">
             <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -161,36 +161,36 @@ export function Header({ title }) {
         </div>
 
         {/* Center / Right Header Badges */}
-        <div className="ml-auto flex items-center gap-2 sm:gap-3">
+        <div className="ml-auto flex items-center gap-2 sm:gap-2.5 shrink-0">
           {/* Quick Referral Code Button Pill */}
           {referralCode && (
             <button
               type="button"
               onClick={handleCopyHeaderCode}
               title="Click to copy institution referral code"
-              className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary/10 hover:bg-primary/20 border border-primary/25 text-primary text-xs font-bold transition active:scale-95"
+              className="hidden md:flex items-center gap-1.5 h-8 px-3 rounded-full bg-primary/10 hover:bg-primary/20 border border-primary/25 text-primary text-xs font-bold transition active:scale-95 whitespace-nowrap shrink-0"
             >
               <Key className="h-3.5 w-3.5 shrink-0" />
               <span className="font-mono tracking-wider">{referralCode}</span>
               {copiedHeaderCode ? (
                 <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 ml-0.5">Copied!</span>
               ) : (
-                <Copy className="h-3 w-3 opacity-60 ml-0.5" />
+                <Copy className="h-3 w-3 opacity-60 ml-0.5 shrink-0" />
               )}
             </button>
           )}
 
           {/* Institution Pill Badge */}
-          <div className="hidden sm:flex items-center gap-2 bg-muted/50 border border-border/60 px-3.5 py-1.5 rounded-full">
-            <Building2 className="h-3.5 w-3.5 text-primary" />
-            <span className="text-xs font-bold text-foreground truncate max-w-[150px]">
+          <div className="hidden sm:flex items-center gap-2 h-8 bg-muted/50 border border-border/60 px-3.5 rounded-full whitespace-nowrap shrink-0">
+            <Building2 className="h-3.5 w-3.5 text-primary shrink-0" />
+            <span className="text-xs font-bold text-foreground truncate max-w-[140px]">
               {instName}
             </span>
           </div>
 
           {/* Seat Quota Pill */}
-          <div className="hidden lg:flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-extrabold text-[10px] border border-emerald-500/20 uppercase tracking-wider">
-            <ShieldCheck className="h-3.5 w-3.5" />
+          <div className="hidden lg:flex items-center gap-1.5 h-8 px-3 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-extrabold text-[10px] border border-emerald-500/20 uppercase tracking-wider whitespace-nowrap shrink-0">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
             <span>
               {planBadge} ({usedSeats}/{seatLimit} Seats)
             </span>

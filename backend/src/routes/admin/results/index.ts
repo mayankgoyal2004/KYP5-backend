@@ -333,10 +333,31 @@ router.get(
                 id: true,
                 text: true,
                 order: true,
-                options: { orderBy: { order: "asc" } },
+                options: {
+                  orderBy: { order: "asc" },
+                  include: {
+                    assessmentScores: {
+                      include: {
+                        group: { select: { id: true, name: true, color: true } },
+                        subGroup: { select: { id: true, name: true } },
+                      },
+                    },
+                  },
+                },
               },
             },
-            option: { select: { id: true, text: true } },
+            option: {
+              select: {
+                id: true,
+                text: true,
+                assessmentScores: {
+                  include: {
+                    group: { select: { id: true, name: true, color: true } },
+                    subGroup: { select: { id: true, name: true } },
+                  },
+                },
+              },
+            },
           },
         },
       },
@@ -344,7 +365,44 @@ router.get(
 
     if (!attempt) throw ApiError.notFound("Test attempt not found");
 
-    res.json(ApiResponse.success(attempt));
+    // Enrich each answer with option-level points & group score breakdown
+    const enrichedAnswers = (attempt.userAnswers || []).map((ans: any) => {
+      const options = ans.question?.options || [];
+      const optionMaxPoints = options.reduce((max: number, opt: any) => {
+        const optSum = (opt.assessmentScores || []).reduce(
+          (s: number, sc: any) => s + Number(sc.score || 0),
+          0
+        );
+        return Math.max(max, optSum);
+      }, 0);
+
+      const selectedOpt =
+        options.find((o: any) => o.id === ans.selectedOptionId) || ans.option;
+      const selectedScores = selectedOpt?.assessmentScores || [];
+      const pointsAwarded = selectedScores.reduce(
+        (s: number, sc: any) => s + Number(sc.score || 0),
+        0
+      );
+
+      return {
+        ...ans,
+        pointsAwarded: Math.round(pointsAwarded * 100) / 100,
+        maxPoints: Math.round(optionMaxPoints * 100) / 100,
+        scoreBreakdown: selectedScores.map((sc: any) => ({
+          groupName: sc.group?.name || "",
+          subGroupName: sc.subGroup?.name || null,
+          score: Number(sc.score || 0),
+          color: sc.group?.color || null,
+        })),
+      };
+    });
+
+    res.json(
+      ApiResponse.success({
+        ...attempt,
+        userAnswers: enrichedAnswers,
+      })
+    );
   }),
 );
 /**
