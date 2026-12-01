@@ -494,7 +494,7 @@ export async function generateAssessmentReport(
     const page = await browser.newPage();
     
     // Attach logs and error capture
-    page.on("console", (msg) => console.log("[Puppeteer Page Log]:", msg.text()));
+    page.on("console", (msg: any) => console.log("[Puppeteer Page Log]:", msg.text()));
     page.on("pageerror", (err: any) => console.error("[Puppeteer Page Error]:", err?.message || err));
 
     // Using load instead of networkidle0 as we have no external script loads now (they are local/inlined).
