@@ -86,6 +86,50 @@ export default function SubscriptionBilling() {
 
   const paymentOrders = billingHistory?.orders || [];
   const rawInvoices = billingHistory?.invoices || [];
+  const reconciliation = billingHistory?.reconciliation || null;
+
+  const handleExportPaymentReport = () => {
+    const rows = [
+      ["Record Type", "Reference / Order ID", "Payment ID", "Invoice #", "Description", "Gateway", "Amount (INR)", "Status", "Date"],
+      ...paymentOrders.map((o) => [
+        o.metadata?.type || "SUBSCRIPTION",
+        o.orderId || "",
+        o.paymentId || "",
+        o.invoice?.invoiceNumber || "",
+        o.metadata?.planName || o.metadata?.planCode || "Subscription Checkout",
+        o.gateway || "RAZORPAY",
+        o.amount || 0,
+        o.status || "",
+        o.createdAt ? new Date(o.createdAt).toISOString() : "",
+      ]),
+      ...rawInvoices
+        .filter((inv) => !inv.paymentOrderId)
+        .map((inv) => [
+          inv.type || "INVOICE",
+          inv.orderId || "",
+          inv.paymentId || "",
+          inv.invoiceNumber || "",
+          inv.description || inv.subscription?.planName || "Official Invoice",
+          inv.paymentDetails?.gateway || "DIRECT",
+          inv.amount || 0,
+          inv.status || "",
+          inv.issuedAt ? new Date(inv.issuedAt).toISOString() : "",
+        ]),
+    ];
+
+    const csv = rows
+      .map((r) => r.map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `payment-ledger-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("Payment & Ledger Report exported!");
+  };
 
   const filteredInvoices = rawInvoices.filter((inv) => {
     const term = invoiceSearch.toLowerCase().trim();
@@ -377,6 +421,13 @@ export default function SubscriptionBilling() {
 
       if (typeof window.Razorpay === "function") {
         const rzp = new window.Razorpay(options);
+        rzp.on("payment.failed", function (response) {
+          toast.error("Quota top-up payment failed", {
+            description: response.error?.description || "Transaction was not completed.",
+          });
+          setIsPurchasingQuota(false);
+          refetchHistory();
+        });
         rzp.open();
       } else {
         // Fallback for dev / mock mode
@@ -390,6 +441,7 @@ export default function SubscriptionBilling() {
         toast.success(`Success! +${orderData.seatsPurchased} student quota seats have been added!`);
         refetchStatus();
         refetchDashboard();
+        refetchHistory();
         setQuotaModalOpen(false);
         setIsPurchasingQuota(false);
       }
@@ -438,9 +490,9 @@ export default function SubscriptionBilling() {
       {/* ─── Current Plan Active Summary Card ─── */}
       <Card className="rounded-2xl border border-primary/30 bg-gradient-to-br from-primary/5 via-card to-background shadow-sm overflow-hidden">
         <CardContent className="p-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
             {/* Column 1: Current Plan */}
-            <div className="space-y-1.5">
+            <div className="min-w-0 flex flex-col justify-center space-y-1.5">
               <span className="text-[10px] font-extrabold uppercase tracking-widest text-primary">
                 Current Subscription
               </span>
@@ -459,7 +511,7 @@ export default function SubscriptionBilling() {
             </div>
 
             {/* Column 2: Seat Quota Meter */}
-            <div className="space-y-2">
+            <div className="min-w-0 flex flex-col justify-between space-y-2">
               <div className="flex items-center justify-between text-xs font-bold">
                 <span className="text-foreground flex items-center gap-1.5">
                   <Users className="h-3.5 w-3.5 text-primary" />
@@ -496,23 +548,28 @@ export default function SubscriptionBilling() {
             </div>
 
             {/* Column 3: Instant Support & Razorpay Secure Badge */}
-            <div className="flex flex-col sm:items-end justify-center space-y-2 text-xs text-muted-foreground border-t md:border-t-0 md:border-l border-border/60 pt-4 md:pt-0 md:pl-6">
-              <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-bold">
-                <ShieldCheck className="h-4 w-4" />
-                <span>Razorpay Secured Live Checkout</span>
+            <div className="min-w-0 flex flex-col items-start md:items-end justify-between space-y-2 text-xs text-muted-foreground border-t md:border-t-0 md:border-l border-border/60 pt-4 md:pt-0 md:pl-6">
+              <div className="space-y-1.5 w-full md:text-right">
+                <div className="flex items-center md:justify-end gap-1.5 text-emerald-600 dark:text-emerald-400 font-bold">
+                  <ShieldCheck className="h-4 w-4 shrink-0" />
+                  <span>Razorpay Secured Live Checkout</span>
+                </div>
+                <p className="text-[11px] text-muted-foreground text-left md:text-right">
+                  Immediate automatic quota expansion upon payment confirmation.
+                </p>
               </div>
-              <p className="text-[11px] text-muted-foreground text-left sm:text-right">
-                Immediate automatic quota expansion upon payment confirmation.
-              </p>
               {latestPaidInvoice && (
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => setSelectedInvoice(latestPaidInvoice)}
-                  className="gap-1.5 rounded-xl text-xs font-bold border-primary/30 text-primary hover:bg-primary/5 cursor-pointer mt-1"
+                  className="w-full max-w-full gap-1.5 rounded-xl text-xs font-bold border-primary/30 text-primary hover:bg-primary/5 cursor-pointer h-8 mt-1 overflow-hidden"
+                  title={`View Latest Invoice (${latestPaidInvoice.invoiceNumber})`}
                 >
-                  <Receipt className="h-3.5 w-3.5" />
-                  <span>View Latest Invoice ({latestPaidInvoice.invoiceNumber})</span>
+                  <Receipt className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">
+                    Latest Invoice ({latestPaidInvoice.invoiceNumber})
+                  </span>
                 </Button>
               )}
             </div>
@@ -654,40 +711,92 @@ export default function SubscriptionBilling() {
             </p>
           </div>
 
-          {/* Sub-tab navigation */}
-          <div className="inline-flex bg-muted p-1 rounded-2xl border border-border">
-            <button
-              type="button"
-              onClick={() => setHistoryTab("invoices")}
-              className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                historyTab === "invoices"
-                  ? "bg-card text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
+          {/* Sub-tab navigation + Export Report */}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExportPaymentReport}
+              className="rounded-xl text-xs font-bold gap-1.5 h-9 border-border bg-card cursor-pointer"
             >
-              <FileText className="h-3.5 w-3.5 text-primary" />
-              <span>Official Invoices</span>
-              <span className="px-1.5 py-0.2 rounded-full bg-primary/10 text-primary text-[10px] font-black">
-                {rawInvoices.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setHistoryTab("orders")}
-              className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                historyTab === "orders"
-                  ? "bg-card text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <CreditCard className="h-3.5 w-3.5 text-primary" />
-              <span>Checkout Orders</span>
-              <span className="px-1.5 py-0.2 rounded-full bg-muted-foreground/20 text-muted-foreground text-[10px] font-black">
-                {paymentOrders.length}
-              </span>
-            </button>
+              <Download className="h-3.5 w-3.5 text-primary" />
+              <span>Export Ledger Report</span>
+            </Button>
+            <div className="inline-flex bg-muted p-1 rounded-2xl border border-border">
+              <button
+                type="button"
+                onClick={() => setHistoryTab("invoices")}
+                className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                  historyTab === "invoices"
+                    ? "bg-card text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <FileText className="h-3.5 w-3.5 text-primary" />
+                <span>Official Invoices</span>
+                <span className="px-1.5 py-0.2 rounded-full bg-primary/10 text-primary text-[10px] font-black">
+                  {rawInvoices.length}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setHistoryTab("orders")}
+                className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                  historyTab === "orders"
+                    ? "bg-card text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <CreditCard className="h-3.5 w-3.5 text-primary" />
+                <span>Checkout Orders</span>
+                <span className="px-1.5 py-0.2 rounded-full bg-muted-foreground/20 text-muted-foreground text-[10px] font-black">
+                  {paymentOrders.length}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
+
+        {/* ─── Data Integrity & Payment Transparency Banner ─── */}
+        {reconciliation && (
+          <div
+            className={`rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
+              reconciliation.integrityStatus === "VERIFIED"
+                ? "bg-emerald-500/5 border-emerald-500/25 text-emerald-900 dark:text-emerald-200"
+                : reconciliation.integrityStatus === "PENDING_ORDERS"
+                ? "bg-amber-500/5 border-amber-500/25 text-amber-900 dark:text-amber-200"
+                : "bg-blue-500/5 border-blue-500/25 text-blue-900 dark:text-blue-200"
+            }`}
+          >
+            <div className="flex items-start gap-2.5">
+              <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5 text-primary" />
+              <div>
+                <p className="font-bold">
+                  Ledger Integrity:{" "}
+                  {reconciliation.integrityStatus === "VERIFIED"
+                    ? "All Payments & Invoices Reconciled"
+                    : reconciliation.integrityStatus === "PENDING_ORDERS"
+                    ? `${reconciliation.pendingOrdersCount} Pending Checkout Order(s) Awaiting Completion`
+                    : "Active Plan Provisioned Directly (No Online Checkout Record Yet)"}
+                </p>
+                <p className="text-[11px] opacity-80 mt-0.5">
+                  Paid Orders: ₹{Number(reconciliation.totalPaidOrdersAmount || 0).toLocaleString()} ({reconciliation.paidOrdersCount}) • Paid Invoices: ₹{Number(reconciliation.totalPaidInvoicesAmount || 0).toLocaleString()} ({reconciliation.paidInvoicesCount})
+                  {reconciliation.pendingOrdersCount > 0 && ` • Pending: ${reconciliation.pendingOrdersCount}`}
+                </p>
+              </div>
+            </div>
+            {reconciliation.pendingOrdersCount > 0 && historyTab !== "orders" && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setHistoryTab("orders")}
+                className="rounded-xl text-xs font-bold shrink-0 cursor-pointer"
+              >
+                View Pending Orders
+              </Button>
+            )}
+          </div>
+        )}
 
         {/* ─── TAB 1: Official Invoices ─── */}
         {historyTab === "invoices" && (
@@ -837,11 +946,20 @@ export default function SubscriptionBilling() {
                             {/* Plan & Cycle */}
                             <td className="py-3.5 px-4">
                               <p className="font-bold text-foreground">
-                                {sub?.planName || "B2B SaaS Plan"}
+                                {inv.type === "QUOTA_TOPUP"
+                                  ? inv.description || "Student Quota Top-Up"
+                                  : sub?.planName || "B2B SaaS Plan"}
                               </p>
                               <span className="text-[10px] text-muted-foreground uppercase font-semibold">
-                                {sub?.billingCycle || "Annual"} License
+                                {inv.type === "QUOTA_TOPUP"
+                                  ? "QUOTA TOP-UP"
+                                  : `${sub?.billingCycle || "Annual"} License`}
                               </span>
+                              {inv.orderId && (
+                                <span className="block font-mono text-[10px] text-muted-foreground mt-0.5">
+                                  Order: {inv.orderId}
+                                </span>
+                              )}
                             </td>
 
                             {/* Quota */}
@@ -992,9 +1110,18 @@ export default function SubscriptionBilling() {
                             <p className="font-bold text-foreground">
                               {meta.planName || meta.planCode || "Subscription Checkout"}
                             </p>
-                            <span className="text-[10px] text-muted-foreground uppercase font-semibold">
-                              {meta.billingCycle || "Annual"}
-                            </span>
+                            <div className="flex items-center gap-1.5 mt-0.5">
+                              <span className="text-[10px] text-muted-foreground uppercase font-semibold">
+                                {meta.type === "QUOTA_TOPUP"
+                                  ? `Quota Top-Up (+${meta.seatsPurchased || order.quotaTopUpOrder?.seatsPurchased || 0} Seats)`
+                                  : meta.billingCycle || "Annual"}
+                              </span>
+                              {order.invoice?.invoiceNumber && (
+                                <span className="text-[10px] font-mono text-primary font-bold">
+                                  • {order.invoice.invoiceNumber}
+                                </span>
+                              )}
+                            </div>
                           </td>
 
                           <td className="py-3.5 px-4 font-black text-foreground">

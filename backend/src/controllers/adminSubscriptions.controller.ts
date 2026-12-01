@@ -202,50 +202,89 @@ export const upgradeInstitutionSubscription = async (req: Request, res: Response
 
     const seatLimit = Number(customSeatLimit) || plan.maxStudents || 100;
 
-    const subscription = await prisma.institutionSubscription.upsert({
-      where: { institutionId },
-      create: {
-        institutionId,
-        planId: plan.id,
-        status: SubscriptionStatus.ACTIVE,
-        billingCycle,
-        seatLimit,
-        currentPeriodStart: now,
-        currentPeriodEnd: periodEnd,
-      },
-      update: {
-        planId: plan.id,
-        status: SubscriptionStatus.ACTIVE,
-        billingCycle,
-        seatLimit,
-        currentPeriodStart: now,
-        currentPeriodEnd: periodEnd,
-      },
-      include: { plan: true },
-    });
-
-    // Create Invoice record if requested
-    let createdInvoice = null;
-    if (generateInvoice) {
-      const invoiceAmount = customPrice !== undefined && customPrice !== null && customPrice !== ""
-        ? Number(customPrice)
-        : billingCycle === "ANNUAL"
-        ? plan.priceAnnual
-        : plan.priceMonthly;
-
-      const randomSuffix = Math.floor(100000 + Math.random() * 900000);
-      createdInvoice = await prisma.invoice.create({
-        data: {
-          invoiceNumber: `INV-KYP-${randomSuffix}`,
+    const { subscription, createdInvoice, createdOrder } = await prisma.$transaction(async (tx) => {
+      const sub = await tx.institutionSubscription.upsert({
+        where: { institutionId },
+        create: {
           institutionId,
-          subscriptionId: subscription.id,
-          amount: invoiceAmount,
-          currency: "INR",
-          status: "PAID",
-          paidAt: now,
+          planId: plan.id,
+          status: SubscriptionStatus.ACTIVE,
+          billingCycle,
+          baseSeatLimit: seatLimit,
+          seatLimit,
+          currentPeriodStart: now,
+          currentPeriodEnd: periodEnd,
         },
+        update: {
+          planId: plan.id,
+          status: SubscriptionStatus.ACTIVE,
+          billingCycle,
+          baseSeatLimit: seatLimit,
+          seatLimit,
+          currentPeriodStart: now,
+          currentPeriodEnd: periodEnd,
+        },
+        include: { plan: true },
       });
-    }
+
+      let inv = null;
+      let po = null;
+      if (generateInvoice) {
+        const invoiceAmount =
+          customPrice !== undefined && customPrice !== null && customPrice !== ""
+            ? Number(customPrice)
+            : billingCycle === "ANNUAL"
+            ? plan.priceAnnual
+            : plan.priceMonthly;
+
+        const randomSuffix = Math.floor(100000 + Math.random() * 900000);
+        const manualOrderId = `ORD-ADMIN-${Date.now().toString().slice(-6)}-${randomSuffix}`;
+        const manualPaymentId = `PAY-ADMIN-${Date.now().toString().slice(-6)}-${randomSuffix}`;
+        const meta = {
+          type: "SUBSCRIPTION",
+          planCode: plan.code,
+          planId: plan.id,
+          planName: plan.name,
+          billingCycle,
+          maxStudents: seatLimit,
+          assignedByAdmin: true,
+          ...(notes && { adminNotes: notes }),
+        };
+
+        po = await tx.paymentOrder.create({
+          data: {
+            orderId: manualOrderId,
+            institutionId,
+            amount: invoiceAmount,
+            currency: "INR",
+            gateway: PaymentGateway.MANUAL,
+            status: PaymentOrderStatus.PAID,
+            paymentId: manualPaymentId,
+            metadata: meta,
+          },
+        });
+
+        inv = await tx.invoice.create({
+          data: {
+            invoiceNumber: `INV-KYP-${randomSuffix}`,
+            institutionId,
+            subscriptionId: sub.id,
+            paymentOrderId: po.id,
+            orderId: manualOrderId,
+            paymentId: manualPaymentId,
+            type: "SUBSCRIPTION",
+            description: `${plan.name} (${billingCycle}) - Admin Assigned`,
+            metadata: meta,
+            amount: invoiceAmount,
+            currency: "INR",
+            status: "PAID",
+            paidAt: now,
+          },
+        });
+      }
+
+      return { subscription: sub, createdInvoice: inv, createdOrder: po };
+    });
 
     res.status(200).json({
       success: true,
@@ -253,6 +292,7 @@ export const upgradeInstitutionSubscription = async (req: Request, res: Response
       data: {
         subscription,
         invoice: createdInvoice,
+        paymentOrder: createdOrder,
       },
     });
   } catch (error: any) {
@@ -401,6 +441,7 @@ export const getAdminInvoices = async (req: Request, res: Response): Promise<voi
         }),
       },
       include: {
+        paymentOrder: true,
         institution: {
           select: {
             id: true,
@@ -419,7 +460,7 @@ export const getAdminInvoices = async (req: Request, res: Response): Promise<voi
     });
 
     const enrichedInvoices = invoices.map((inv) =>
-      formatInvoice(inv, inv.institution, inv.institution?.subscription)
+      formatInvoice(inv, inv.institution, inv.institution?.subscription, inv.paymentOrder)
     );
 
     res.status(200).json({ success: true, data: enrichedInvoices });
@@ -510,22 +551,56 @@ export const createAdminManualInvoice = async (req: Request, res: Response): Pro
     }
 
     const randomSuffix = Math.floor(100000 + Math.random() * 900000);
-    const invoice = await prisma.invoice.create({
-      data: {
-        invoiceNumber: `INV-KYP-${randomSuffix}`,
-        institutionId: String(institutionId),
-        subscriptionId: activeSubscription?.id || null,
-        amount: Number(amount),
-        currency,
-        status,
-        paidAt: status === "PAID" ? (paidAt ? new Date(paidAt) : new Date()) : null,
-      },
-      include: {
-        institution: true,
-      },
+    const manualOrderId = `ORD-MANUAL-${Date.now().toString().slice(-6)}-${randomSuffix}`;
+    const manualPaymentId =
+      status === "PAID" ? `PAY-MANUAL-${Date.now().toString().slice(-6)}-${randomSuffix}` : null;
+    const invoiceMeta = {
+      type: applySubscriptionUpgrade && planCode ? "SUBSCRIPTION" : "MANUAL",
+      planCode: planCode || activeSubscription?.plan?.code,
+      planName: activeSubscription?.plan?.name,
+      billingCycle,
+      ...(notes && { adminNotes: notes }),
+      createdByAdmin: true,
+    };
+
+    const invoice = await prisma.$transaction(async (tx) => {
+      const po = await tx.paymentOrder.create({
+        data: {
+          orderId: manualOrderId,
+          institutionId: String(institutionId),
+          amount: Number(amount),
+          currency,
+          gateway: PaymentGateway.MANUAL,
+          status: status === "PAID" ? PaymentOrderStatus.PAID : PaymentOrderStatus.PENDING,
+          paymentId: manualPaymentId,
+          metadata: invoiceMeta,
+        },
+      });
+
+      return tx.invoice.create({
+        data: {
+          invoiceNumber: `INV-KYP-${randomSuffix}`,
+          institutionId: String(institutionId),
+          subscriptionId: activeSubscription?.id || null,
+          paymentOrderId: po.id,
+          orderId: manualOrderId,
+          paymentId: manualPaymentId,
+          type: invoiceMeta.type,
+          description: notes || `${activeSubscription?.plan?.name || "Manual"} Invoice`,
+          metadata: invoiceMeta,
+          amount: Number(amount),
+          currency,
+          status,
+          paidAt: status === "PAID" ? (paidAt ? new Date(paidAt) : new Date()) : null,
+        },
+        include: {
+          institution: true,
+          paymentOrder: true,
+        },
+      });
     });
 
-    const enriched = formatInvoice(invoice, institution, activeSubscription);
+    const enriched = formatInvoice(invoice, institution, activeSubscription, invoice.paymentOrder);
 
     res.status(201).json({
       success: true,
@@ -549,6 +624,7 @@ export const getAdminInvoiceById = async (req: Request, res: Response): Promise<
     const invoice = await prisma.invoice.findUnique({
       where: { id },
       include: {
+        paymentOrder: true,
         institution: {
           include: {
             subscription: {
@@ -564,13 +640,11 @@ export const getAdminInvoiceById = async (req: Request, res: Response): Promise<
       return;
     }
 
-    const matchingOrder = await prisma.paymentOrder.findFirst({
-      where: {
-        institutionId: invoice.institutionId,
-        status: PaymentOrderStatus.PAID,
-      },
-      orderBy: { createdAt: "desc" },
-    });
+    const matchingOrder =
+      invoice.paymentOrder ||
+      (invoice.orderId
+        ? await prisma.paymentOrder.findUnique({ where: { orderId: invoice.orderId } })
+        : null);
 
     const enriched = formatInvoice(
       invoice,
@@ -628,6 +702,7 @@ export const getAdminInvoicePrintHtml = async (req: Request, res: Response): Pro
     const invoice = await prisma.invoice.findUnique({
       where: { id },
       include: {
+        paymentOrder: true,
         institution: {
           include: {
             subscription: {
@@ -643,13 +718,11 @@ export const getAdminInvoicePrintHtml = async (req: Request, res: Response): Pro
       return;
     }
 
-    const matchingOrder = await prisma.paymentOrder.findFirst({
-      where: {
-        institutionId: invoice.institutionId,
-        status: PaymentOrderStatus.PAID,
-      },
-      orderBy: { createdAt: "desc" },
-    });
+    const matchingOrder =
+      invoice.paymentOrder ||
+      (invoice.orderId
+        ? await prisma.paymentOrder.findUnique({ where: { orderId: invoice.orderId } })
+        : null);
 
     const enriched = formatInvoice(
       invoice,
@@ -697,11 +770,51 @@ export const updateAdminInvoiceStatus = async (req: Request, res: Response): Pro
 };
 
 /**
+ * Helper to ensure every QuotaTopUpOrder has a synchronized PaymentOrder record
+ */
+async function syncUnlinkedQuotaTopUps() {
+  const unlinkedTopUps = await prisma.quotaTopUpOrder.findMany({
+    where: { paymentOrderId: null },
+  });
+  for (const topUp of unlinkedTopUps) {
+    const existingPo = await prisma.paymentOrder.findUnique({ where: { orderId: topUp.orderId } });
+    const po = existingPo
+      ? existingPo
+      : await prisma.paymentOrder.create({
+          data: {
+            orderId: topUp.orderId,
+            institutionId: topUp.institutionId,
+            amount: topUp.amount,
+            currency: topUp.currency,
+            gateway: PaymentGateway.RAZORPAY,
+            status: topUp.status,
+            paymentId: topUp.paymentId,
+            signature: topUp.signature,
+            createdAt: topUp.createdAt,
+            metadata: {
+              type: "QUOTA_TOPUP",
+              seatsPurchased: topUp.seatsPurchased,
+              ratePerSeat: Math.round((topUp.amount / (topUp.seatsPurchased || 1)) * 100) / 100,
+              planName: `Student Quota Top-Up (+${topUp.seatsPurchased} Seats)`,
+              billingCycle: "ONE_TIME_TOPUP",
+              quotaTopUpOrderId: topUp.id,
+            },
+          },
+        });
+    await prisma.quotaTopUpOrder.update({
+      where: { id: topUp.id },
+      data: { paymentOrderId: po.id },
+    });
+  }
+}
+
+/**
  * 9. GET /api/admin/subscriptions/orders
  * List all payment orders / checkout transactions with search and status filters
  */
 export const getAdminPaymentOrders = async (req: Request, res: Response): Promise<void> => {
   try {
+    await syncUnlinkedQuotaTopUps();
     const { search, status, gateway } = req.query;
 
     const orders = await prisma.paymentOrder.findMany({
@@ -718,6 +831,12 @@ export const getAdminPaymentOrders = async (req: Request, res: Response): Promis
         }),
       },
       include: {
+        invoice: {
+          select: { id: true, invoiceNumber: true, status: true, issuedAt: true },
+        },
+        quotaTopUpOrder: {
+          select: { id: true, seatsPurchased: true, status: true },
+        },
         institution: {
           select: {
             id: true,
@@ -742,7 +861,7 @@ export const getAdminPaymentOrders = async (req: Request, res: Response): Promis
 
 /**
  * 10. PATCH /api/admin/subscriptions/orders/:id/status
- * Manually update payment order status and automatically activate subscription if marked PAID
+ * Manually update payment order status and automatically activate subscription or quota top-up if marked PAID
  */
 export const updateAdminPaymentOrderStatus = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -760,7 +879,11 @@ export const updateAdminPaymentOrderStatus = async (req: Request, res: Response)
       where: {
         OR: [{ id }, { orderId: id }],
       },
-      include: { institution: true },
+      include: {
+        institution: true,
+        invoice: true,
+        quotaTopUpOrder: true,
+      },
     });
 
     if (!order) {
@@ -790,6 +913,8 @@ export const updateAdminPaymentOrderStatus = async (req: Request, res: Response)
         metadata: updatedMetadata,
       },
       include: {
+        invoice: true,
+        quotaTopUpOrder: true,
         institution: {
           include: {
             subscription: {
@@ -801,10 +926,59 @@ export const updateAdminPaymentOrderStatus = async (req: Request, res: Response)
     });
 
     let updatedSubscription = null;
-    let createdInvoice = null;
+    let createdInvoice = order.invoice || null;
 
-    // If marked as PAID and upgrade is requested, activate the plan for the institution
-    if (newStatus === PaymentOrderStatus.PAID && applySubscriptionUpgrade && order.institutionId) {
+    const isQuotaTopUp = currentMetadata.type === "QUOTA_TOPUP" || !!order.quotaTopUpOrder;
+
+    // Handle Quota Top-Up Orders marked PAID
+    if (isQuotaTopUp && newStatus === PaymentOrderStatus.PAID && order.institutionId) {
+      const seatsPurchased = Number(
+        order.quotaTopUpOrder?.seatsPurchased || currentMetadata.seatsPurchased || 0
+      );
+
+      if (order.quotaTopUpOrder && order.quotaTopUpOrder.status !== PaymentOrderStatus.PAID) {
+        await prisma.quotaTopUpOrder.update({
+          where: { id: order.quotaTopUpOrder.id },
+          data: {
+            status: PaymentOrderStatus.PAID,
+            paymentId: finalPaymentId,
+          },
+        });
+
+        if (applySubscriptionUpgrade && seatsPurchased > 0) {
+          updatedSubscription = await prisma.institutionSubscription.update({
+            where: { institutionId: order.institutionId },
+            data: {
+              additionalSeats: { increment: seatsPurchased },
+              seatLimit: { increment: seatsPurchased },
+            },
+            include: { plan: true },
+          });
+        }
+      }
+
+      if (!createdInvoice) {
+        const invoiceNumber = `INV-TOPUP-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
+        createdInvoice = await prisma.invoice.create({
+          data: {
+            invoiceNumber,
+            institutionId: order.institutionId,
+            subscriptionId: updatedSubscription?.id || updatedOrder.institution?.subscription?.id || null,
+            paymentOrderId: updatedOrder.id,
+            orderId: updatedOrder.orderId,
+            paymentId: finalPaymentId,
+            type: "QUOTA_TOPUP",
+            description: `Student Quota Top-Up (+${seatsPurchased} Seats)`,
+            metadata: updatedMetadata,
+            amount: updatedOrder.amount,
+            currency: updatedOrder.currency,
+            status: "PAID",
+            paidAt: new Date(),
+          },
+        });
+      }
+    } else if (newStatus === PaymentOrderStatus.PAID && applySubscriptionUpgrade && order.institutionId) {
+      // Handle Subscription Plan Orders marked PAID
       const planCode = currentMetadata.planCode;
       const planId = currentMetadata.planId;
       const billingCycle = currentMetadata.billingCycle || "ANNUAL";
@@ -832,6 +1006,7 @@ export const updateAdminPaymentOrderStatus = async (req: Request, res: Response)
             planId: plan.id,
             status: SubscriptionStatus.ACTIVE,
             billingCycle,
+            baseSeatLimit: seatLimit,
             seatLimit,
             currentPeriodStart: new Date(),
             currentPeriodEnd: periodEnd,
@@ -841,6 +1016,7 @@ export const updateAdminPaymentOrderStatus = async (req: Request, res: Response)
             planId: plan.id,
             status: SubscriptionStatus.ACTIVE,
             billingCycle,
+            baseSeatLimit: seatLimit,
             seatLimit,
             currentPeriodStart: new Date(),
             currentPeriodEnd: periodEnd,
@@ -848,25 +1024,32 @@ export const updateAdminPaymentOrderStatus = async (req: Request, res: Response)
           include: { plan: true },
         });
 
-        // Also ensure an Invoice record exists
-        const randomSuffix = Math.floor(100000 + Math.random() * 900000);
-        createdInvoice = await prisma.invoice.create({
-          data: {
-            invoiceNumber: `INV-KYP-${randomSuffix}`,
-            institutionId: order.institutionId,
-            subscriptionId: updatedSubscription.id,
-            amount: updatedOrder.amount,
-            currency: updatedOrder.currency,
-            status: "PAID",
-            paidAt: new Date(),
-          },
-        });
+        if (!createdInvoice) {
+          const randomSuffix = Math.floor(100000 + Math.random() * 900000);
+          createdInvoice = await prisma.invoice.create({
+            data: {
+              invoiceNumber: `INV-KYP-${randomSuffix}`,
+              institutionId: order.institutionId,
+              subscriptionId: updatedSubscription.id,
+              paymentOrderId: updatedOrder.id,
+              orderId: updatedOrder.orderId,
+              paymentId: finalPaymentId,
+              type: "SUBSCRIPTION",
+              description: `${plan.name} (${billingCycle})`,
+              metadata: updatedMetadata,
+              amount: updatedOrder.amount,
+              currency: updatedOrder.currency,
+              status: "PAID",
+              paidAt: new Date(),
+            },
+          });
+        }
       }
     }
 
     res.status(200).json({
       success: true,
-      message: `Payment order updated to ${newStatus}${updatedSubscription ? " and subscription upgraded" : ""}`,
+      message: `Payment order updated to ${newStatus}${updatedSubscription ? " and subscription/quota updated" : ""}`,
       data: {
         order: updatedOrder,
         subscription: updatedSubscription,
@@ -876,6 +1059,363 @@ export const updateAdminPaymentOrderStatus = async (req: Request, res: Response)
   } catch (error: any) {
     console.error("Error updating admin payment order:", error);
     res.status(500).json({ success: false, message: error?.message || "Failed to update payment order" });
+  }
+};
+
+/**
+ * 11. GET /api/admin/subscriptions/reconciliation-report
+ * Comprehensive Payment Integrity, Data Consistency & Transparency Audit Report
+ */
+export const getAdminReconciliationReport = async (req: Request, res: Response): Promise<void> => {
+  try {
+    await syncUnlinkedQuotaTopUps();
+
+    const [institutions, orders, invoices, quotaTopUps] = await Promise.all([
+      prisma.institution.findMany({
+        include: {
+          subscription: { include: { plan: true } },
+          invoices: true,
+          paymentOrders: true,
+          quotaTopUpOrders: true,
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.paymentOrder.findMany({
+        include: { invoice: true, institution: { select: { id: true, name: true, referralCode: true } } },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.invoice.findMany({
+        include: { paymentOrder: true, institution: { select: { id: true, name: true, referralCode: true } } },
+        orderBy: { issuedAt: "desc" },
+      }),
+      prisma.quotaTopUpOrder.findMany({
+        include: { institution: { select: { id: true, name: true, referralCode: true } } },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
+
+    const paidOrders = orders.filter((o) => o.status === PaymentOrderStatus.PAID);
+    const pendingOrders = orders.filter((o) => o.status === PaymentOrderStatus.PENDING);
+    const failedOrders = orders.filter((o) => o.status === PaymentOrderStatus.FAILED);
+    const paidInvoices = invoices.filter((i) => i.status === "PAID");
+
+    const totalPaidOrdersAmount = paidOrders.reduce((s, o) => s + Number(o.amount || 0), 0);
+    const totalPaidInvoicesAmount = paidInvoices.reduce((s, i) => s + Number(i.amount || 0), 0);
+
+    // 1. Active subscriptions with zero payment/invoice records
+    const unrecordedSubscriptions = institutions
+      .filter((inst) => inst.subscription && inst.invoices.length === 0 && inst.paymentOrders.length === 0)
+      .map((inst) => ({
+        institutionId: inst.id,
+        institutionName: inst.name,
+        referralCode: inst.referralCode,
+        planCode: inst.subscription?.plan?.code,
+        planName: inst.subscription?.plan?.name,
+        billingCycle: inst.subscription?.billingCycle,
+        seatLimit: inst.subscription?.seatLimit,
+        expectedAmount:
+          inst.subscription?.billingCycle === "ANNUAL"
+            ? inst.subscription?.plan?.priceAnnual || 0
+            : inst.subscription?.plan?.priceMonthly || 0,
+        status: inst.subscription?.status,
+        currentPeriodStart: inst.subscription?.currentPeriodStart,
+        currentPeriodEnd: inst.subscription?.currentPeriodEnd,
+      }));
+
+    // 2. Paid orders missing a linked Invoice
+    const paidOrdersWithoutInvoice = paidOrders
+      .filter((o) => o.institutionId && !o.invoice)
+      .map((o) => ({
+        id: o.id,
+        orderId: o.orderId,
+        paymentId: o.paymentId,
+        institutionId: o.institutionId,
+        institutionName: o.institution?.name || "Unknown",
+        amount: o.amount,
+        gateway: o.gateway,
+        createdAt: o.createdAt,
+      }));
+
+    // 3. Invoices missing a linked PaymentOrder
+    const invoicesWithoutOrder = invoices
+      .filter((i) => !i.paymentOrderId)
+      .map((i) => ({
+        id: i.id,
+        invoiceNumber: i.invoiceNumber,
+        institutionId: i.institutionId,
+        institutionName: i.institution?.name || "Unknown",
+        amount: i.amount,
+        status: i.status,
+        issuedAt: i.issuedAt,
+      }));
+
+    // 4. Pending orders awaiting completion/verification
+    const pendingTopUpsAndOrders = pendingOrders.map((o) => ({
+      id: o.id,
+      orderId: o.orderId,
+      institutionId: o.institutionId,
+      institutionName: o.institution?.name || "Student / Direct",
+      type: (o.metadata as any)?.type || "SUBSCRIPTION",
+      description: (o.metadata as any)?.planName || (o.metadata as any)?.testTitle || "Checkout Order",
+      amount: o.amount,
+      createdAt: o.createdAt,
+    }));
+
+    const issuesCount =
+      unrecordedSubscriptions.length + paidOrdersWithoutInvoice.length + invoicesWithoutOrder.length;
+
+    res.status(200).json({
+      success: true,
+      data: {
+        generatedAt: new Date().toISOString(),
+        integrityStatus: issuesCount === 0 ? "HEALTHY" : "NEEDS_RECONCILIATION",
+        issuesCount,
+        summary: {
+          totalInstitutions: institutions.length,
+          totalOrders: orders.length,
+          paidOrdersCount: paidOrders.length,
+          pendingOrdersCount: pendingOrders.length,
+          failedOrdersCount: failedOrders.length,
+          totalInvoices: invoices.length,
+          paidInvoicesCount: paidInvoices.length,
+          totalQuotaTopUps: quotaTopUps.length,
+          totalPaidOrdersAmount,
+          totalPaidInvoicesAmount,
+          ledgerVariance: Math.round((totalPaidOrdersAmount - totalPaidInvoicesAmount) * 100) / 100,
+        },
+        anomalies: {
+          unrecordedSubscriptions,
+          paidOrdersWithoutInvoice,
+          invoicesWithoutOrder,
+          pendingTopUpsAndOrders,
+        },
+      },
+    });
+  } catch (error: any) {
+    console.error("Error generating reconciliation report:", error);
+    res.status(500).json({ success: false, message: error?.message || "Failed to generate reconciliation report" });
+  }
+};
+
+/**
+ * 12. POST /api/admin/subscriptions/reconcile
+ * Automatically repair missing PaymentOrder <-> Invoice links and backfill baseline records for unrecorded active subscriptions
+ */
+export const reconcileSubscriptionsAndPayments = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { includeUnrecordedSubscriptions = true } = req.body || {};
+    let syncedTopUps = 0;
+    let linkedInvoices = 0;
+    let createdInvoicesForPaidOrders = 0;
+    let recordedBaselineSubscriptions = 0;
+
+    // 1. Sync unlinked QuotaTopUpOrders
+    const unlinkedTopUps = await prisma.quotaTopUpOrder.findMany({
+      where: { paymentOrderId: null },
+    });
+    for (const topUp of unlinkedTopUps) {
+      const existingPo = await prisma.paymentOrder.findUnique({ where: { orderId: topUp.orderId } });
+      const po = existingPo
+        ? existingPo
+        : await prisma.paymentOrder.create({
+            data: {
+              orderId: topUp.orderId,
+              institutionId: topUp.institutionId,
+              amount: topUp.amount,
+              currency: topUp.currency,
+              gateway: PaymentGateway.RAZORPAY,
+              status: topUp.status,
+              paymentId: topUp.paymentId,
+              signature: topUp.signature,
+              createdAt: topUp.createdAt,
+              metadata: {
+                type: "QUOTA_TOPUP",
+                seatsPurchased: topUp.seatsPurchased,
+                ratePerSeat: Math.round((topUp.amount / (topUp.seatsPurchased || 1)) * 100) / 100,
+                planName: `Student Quota Top-Up (+${topUp.seatsPurchased} Seats)`,
+                billingCycle: "ONE_TIME_TOPUP",
+                quotaTopUpOrderId: topUp.id,
+              },
+            },
+          });
+      await prisma.quotaTopUpOrder.update({
+        where: { id: topUp.id },
+        data: { paymentOrderId: po.id },
+      });
+      syncedTopUps++;
+    }
+
+    // 2. Link orphaned Invoices (missing paymentOrderId) to a matching PaymentOrder or create a MANUAL PaymentOrder
+    const unlinkedInvoices = await prisma.invoice.findMany({
+      where: { paymentOrderId: null },
+      include: { institution: { include: { subscription: { include: { plan: true } } } } },
+    });
+    for (const inv of unlinkedInvoices) {
+      const existingPo = inv.orderId
+        ? await prisma.paymentOrder.findUnique({ where: { orderId: inv.orderId } })
+        : null;
+
+      if (existingPo) {
+        await prisma.invoice.update({
+          where: { id: inv.id },
+          data: {
+            paymentOrderId: existingPo.id,
+            orderId: existingPo.orderId,
+            paymentId: existingPo.paymentId || inv.paymentId,
+          },
+        });
+      } else {
+        const suffix = Math.floor(100000 + Math.random() * 900000);
+        const orderId = inv.orderId || `ORD-SYNC-${Date.now().toString().slice(-6)}-${suffix}`;
+        const paymentId =
+          inv.paymentId || (inv.status === "PAID" ? `PAY-SYNC-${Date.now().toString().slice(-6)}-${suffix}` : null);
+        const po = await prisma.paymentOrder.create({
+          data: {
+            orderId,
+            institutionId: inv.institutionId,
+            amount: inv.amount,
+            currency: inv.currency,
+            gateway: PaymentGateway.MANUAL,
+            status: inv.status === "PAID" ? PaymentOrderStatus.PAID : PaymentOrderStatus.PENDING,
+            paymentId,
+            createdAt: inv.issuedAt,
+            metadata: {
+              type: inv.type || "SUBSCRIPTION",
+              planName: inv.institution?.subscription?.plan?.name || "Subscription Plan",
+              planCode: inv.institution?.subscription?.plan?.code,
+              billingCycle: inv.institution?.subscription?.billingCycle || "ANNUAL",
+              reconciledFromInvoice: inv.invoiceNumber,
+            },
+          },
+        });
+        await prisma.invoice.update({
+          where: { id: inv.id },
+          data: {
+            paymentOrderId: po.id,
+            orderId,
+            paymentId,
+          },
+        });
+      }
+      linkedInvoices++;
+    }
+
+    // 3. Create missing Invoices for PAID institutional PaymentOrders
+    const paidOrdersWithoutInv = await prisma.paymentOrder.findMany({
+      where: {
+        institutionId: { not: null },
+        status: PaymentOrderStatus.PAID,
+        invoice: null,
+      },
+      include: { institution: { include: { subscription: { include: { plan: true } } } } },
+    });
+    for (const po of paidOrdersWithoutInv) {
+      if (!po.institutionId) continue;
+      const meta = (po.metadata as any) || {};
+      const isTopUp = meta.type === "QUOTA_TOPUP";
+      const suffix = Math.floor(100000 + Math.random() * 900000);
+      await prisma.invoice.create({
+        data: {
+          invoiceNumber: isTopUp ? `INV-TOPUP-SYNC-${suffix}` : `INV-SYNC-${suffix}`,
+          institutionId: po.institutionId,
+          subscriptionId: po.institution?.subscription?.id || null,
+          paymentOrderId: po.id,
+          orderId: po.orderId,
+          paymentId: po.paymentId,
+          type: meta.type || "SUBSCRIPTION",
+          description: meta.planName || "Reconciled Payment Invoice",
+          metadata: meta,
+          amount: po.amount,
+          currency: po.currency,
+          status: "PAID",
+          paidAt: po.updatedAt || po.createdAt,
+        },
+      });
+      createdInvoicesForPaidOrders++;
+    }
+
+    // 4. Record baseline PaymentOrder + Invoice for active subscriptions with zero records
+    if (includeUnrecordedSubscriptions) {
+      const unrecordedInsts = await prisma.institution.findMany({
+        where: {
+          subscription: { isNot: null },
+          invoices: { none: {} },
+          paymentOrders: { none: {} },
+        },
+        include: { subscription: { include: { plan: true } } },
+      });
+
+      for (const inst of unrecordedInsts) {
+        const sub = inst.subscription;
+        if (!sub) continue;
+        const plan = sub.plan;
+        const amount =
+          sub.billingCycle === "ANNUAL" ? plan?.priceAnnual || 0 : plan?.priceMonthly || 0;
+        const suffix = Math.floor(100000 + Math.random() * 900000);
+        const orderId = `ORD-BASE-${Date.now().toString().slice(-6)}-${suffix}`;
+        const paymentId = `PAY-BASE-${Date.now().toString().slice(-6)}-${suffix}`;
+        const meta = {
+          type: "SUBSCRIPTION",
+          planCode: plan?.code,
+          planId: sub.planId,
+          planName: plan?.name || "Standard Plan",
+          billingCycle: sub.billingCycle,
+          maxStudents: sub.seatLimit,
+          reconciledBaseline: true,
+        };
+
+        await prisma.$transaction(async (tx) => {
+          const po = await tx.paymentOrder.create({
+            data: {
+              orderId,
+              institutionId: inst.id,
+              amount,
+              currency: "INR",
+              gateway: PaymentGateway.MANUAL,
+              status: PaymentOrderStatus.PAID,
+              paymentId,
+              createdAt: sub.currentPeriodStart || sub.createdAt,
+              metadata: meta,
+            },
+          });
+
+          await tx.invoice.create({
+            data: {
+              invoiceNumber: `INV-KYP-${suffix}`,
+              institutionId: inst.id,
+              subscriptionId: sub.id,
+              paymentOrderId: po.id,
+              orderId,
+              paymentId,
+              type: "SUBSCRIPTION",
+              description: `${plan?.name || "Subscription"} (${sub.billingCycle}) - Reconciled Baseline`,
+              metadata: meta,
+              amount,
+              currency: "INR",
+              status: "PAID",
+              issuedAt: sub.currentPeriodStart || sub.createdAt,
+              paidAt: sub.currentPeriodStart || sub.createdAt,
+            },
+          });
+        });
+
+        recordedBaselineSubscriptions++;
+      }
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Reconciliation completed successfully.",
+      data: {
+        syncedTopUps,
+        linkedInvoices,
+        createdInvoicesForPaidOrders,
+        recordedBaselineSubscriptions,
+      },
+    });
+  } catch (error: any) {
+    console.error("Error reconciling subscriptions and payments:", error);
+    res.status(500).json({ success: false, message: error?.message || "Reconciliation failed" });
   }
 };
 

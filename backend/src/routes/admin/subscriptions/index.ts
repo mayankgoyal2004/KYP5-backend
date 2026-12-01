@@ -13,6 +13,8 @@ import {
   updateAdminInvoiceStatus,
   getAdminPaymentOrders,
   updateAdminPaymentOrderStatus,
+  getAdminReconciliationReport,
+  reconcileSubscriptionsAndPayments,
 } from "../../../controllers/adminSubscriptions.controller.js";
 
 const router = Router();
@@ -38,5 +40,9 @@ router.delete("/invoices/:id", deleteAdminInvoice);
 router.get("/orders", getAdminPaymentOrders);
 router.patch("/orders/:id/status", updateAdminPaymentOrderStatus);
 router.put("/orders/:id", updateAdminPaymentOrderStatus);
+
+// Payment Integrity & Reconciliation Report
+router.get("/reconciliation-report", getAdminReconciliationReport);
+router.post("/reconcile", reconcileSubscriptionsAndPayments);
 
 export default router;

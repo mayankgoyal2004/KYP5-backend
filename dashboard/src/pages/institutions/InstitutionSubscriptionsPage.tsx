@@ -191,6 +191,16 @@ interface PaymentOrderRow {
   metadata: any;
   createdAt: string;
   updatedAt: string;
+  invoice?: {
+    id: string;
+    invoiceNumber: string;
+    status: string;
+  } | null;
+  quotaTopUpOrder?: {
+    id: string;
+    seatsPurchased: number;
+    status: string;
+  } | null;
   institution: {
     id: string;
     name: string;
@@ -226,8 +236,11 @@ export default function InstitutionSubscriptionsPage() {
   // Payment Orders
   const [paymentOrders, setPaymentOrders] = useState<PaymentOrderRow[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
-  const [transactionsSubTab, setTransactionsSubTab] = useState<"orders" | "invoices">("orders");
+  const [transactionsSubTab, setTransactionsSubTab] = useState<"orders" | "invoices" | "reconciliation">("orders");
   const [copiedOrderId, setCopiedOrderId] = useState<string | null>(null);
+  const [reconciliationReport, setReconciliationReport] = useState<any>(null);
+  const [reconciliationLoading, setReconciliationLoading] = useState(false);
+  const [isReconciling, setIsReconciling] = useState(false);
 
   // Edit Payment Order Modal
   const [editOrderModalOpen, setEditOrderModalOpen] = useState(false);
@@ -284,6 +297,7 @@ export default function InstitutionSubscriptionsPage() {
     if (activeTab === "invoices") {
       fetchPaymentOrders();
       fetchInvoices();
+      fetchReconciliationReport();
     }
   }, [search, planFilter, statusFilter, activeTab]);
 
@@ -338,6 +352,71 @@ export default function InstitutionSubscriptionsPage() {
     } finally {
       setInvoicesLoading(false);
     }
+  };
+
+  const fetchReconciliationReport = async () => {
+    setReconciliationLoading(true);
+    try {
+      const res = await api.get("/admin/subscriptions/reconciliation-report");
+      if (res.data?.success) {
+        setReconciliationReport(res.data.data);
+      }
+    } catch (err: any) {
+      console.error("Failed to load reconciliation report:", err);
+    } finally {
+      setReconciliationLoading(false);
+    }
+  };
+
+  const handleReconcileAll = async () => {
+    setIsReconciling(true);
+    try {
+      const res = await api.post("/admin/subscriptions/reconcile", {
+        includeUnrecordedSubscriptions: true,
+      });
+      if (res.data?.success) {
+        const d = res.data.data;
+        toast.success(
+          `Reconciliation complete! Synced ${d.syncedTopUps} top-ups, linked ${d.linkedInvoices} invoices, created ${d.createdInvoicesForPaidOrders} missing invoices, and recorded ${d.recordedBaselineSubscriptions} baseline subscriptions.`
+        );
+        fetchPaymentOrders();
+        fetchInvoices();
+        fetchSubscriptions();
+        fetchReconciliationReport();
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Reconciliation failed");
+    } finally {
+      setIsReconciling(false);
+    }
+  };
+
+  const handleExportAuditReport = () => {
+    const rows = [
+      ["Type", "Order ID", "Payment ID", "Invoice #", "Institution", "Gateway", "Amount (INR)", "Status", "Date"],
+      ...paymentOrders.map((o) => [
+        o.metadata?.type || "SUBSCRIPTION",
+        o.orderId || "",
+        o.paymentId || "",
+        o.invoice?.invoiceNumber || "",
+        o.institution?.name || "",
+        o.gateway || "",
+        o.amount || 0,
+        o.status || "",
+        o.createdAt ? new Date(o.createdAt).toISOString() : "",
+      ]),
+    ];
+    const csv = rows
+      .map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `superadmin-payment-audit-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("Audit ledger CSV exported!");
   };
 
   const handleCopyOrderId = (orderId: string) => {
@@ -878,6 +957,35 @@ export default function InstitutionSubscriptionsPage() {
                     {invoices.length}
                   </Badge>
                 </Button>
+                <Button
+                  variant={transactionsSubTab === "reconciliation" ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setTransactionsSubTab("reconciliation")}
+                  className={`rounded-xl text-xs font-bold gap-2 ${
+                    transactionsSubTab === "reconciliation"
+                      ? "bg-[#145591] hover:bg-[#0f3f6c] text-white"
+                      : "text-slate-700 dark:text-slate-300"
+                  }`}
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  <span>Integrity & Audit Report</span>
+                  {reconciliationReport?.issuesCount > 0 && (
+                    <Badge className="ml-1 font-mono text-[10px] py-0 px-1.5 bg-amber-500 text-white">
+                      {reconciliationReport.issuesCount}
+                    </Badge>
+                  )}
+                </Button>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleExportAuditReport}
+                  className="rounded-xl text-xs font-bold gap-1.5"
+                >
+                  <FileText className="h-3.5 w-3.5 text-[#145591]" />
+                  <span>Export Audit CSV</span>
+                </Button>
               </div>
             </div>
 
@@ -915,8 +1023,15 @@ export default function InstitutionSubscriptionsPage() {
                       ) : (
                         paymentOrders.map((order) => {
                           const meta = order.metadata || {};
-                          const planName = meta.planCode ? `${meta.planCode} PLAN` : "Subscription";
-                          const cycle = meta.billingCycle ? ` (${meta.billingCycle})` : "";
+                          const isTopUp = meta.type === "QUOTA_TOPUP" || !!order.quotaTopUpOrder;
+                          const planName = isTopUp
+                            ? meta.planName || `Quota Top-Up (+${order.quotaTopUpOrder?.seatsPurchased || meta.seatsPurchased || 0} Seats)`
+                            : meta.planName || (meta.planCode ? `${meta.planCode} PLAN` : meta.testTitle || "Subscription");
+                          const cycle = isTopUp
+                            ? "ONE-TIME QUOTA TOP-UP"
+                            : meta.billingCycle
+                            ? ` (${meta.billingCycle})`
+                            : "";
 
                           return (
                             <tr key={order.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
@@ -936,10 +1051,20 @@ export default function InstitutionSubscriptionsPage() {
                                     )}
                                   </button>
                                 </div>
-                                <div className="flex items-center gap-1 mt-0.5">
+                                <div className="flex items-center gap-1 mt-0.5 flex-wrap">
                                   <Badge variant="outline" className="text-[10px] py-0 px-1 text-slate-500 font-mono">
                                     {order.gateway || "RAZORPAY"}
                                   </Badge>
+                                  {isTopUp && (
+                                    <Badge className="text-[10px] py-0 px-1.5 bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-400/30">
+                                      QUOTA TOP-UP
+                                    </Badge>
+                                  )}
+                                  {order.invoice?.invoiceNumber && (
+                                    <Badge variant="outline" className="text-[10px] py-0 px-1.5 text-emerald-700 dark:text-emerald-300 border-emerald-400/40 font-mono">
+                                      {order.invoice.invoiceNumber}
+                                    </Badge>
+                                  )}
                                 </div>
                               </td>
                               <td className="py-3 px-4">
@@ -1021,7 +1146,7 @@ export default function InstitutionSubscriptionsPage() {
                   </table>
                 </div>
               </Card>
-            ) : (
+            ) : transactionsSubTab === "invoices" ? (
               /* Invoices Table */
               <Card className="border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
                 <div className="overflow-x-auto">
@@ -1163,6 +1288,188 @@ export default function InstitutionSubscriptionsPage() {
                   </table>
                 </div>
               </Card>
+            ) : (
+              /* Integrity & Reconciliation Audit Report */
+              <div className="space-y-4">
+                <Card className="border-slate-200 dark:border-slate-800 shadow-sm p-5">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck className="h-5 w-5 text-[#145591]" />
+                        <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                          Payment Integrity & Data Reconciliation Report
+                        </h3>
+                        {reconciliationReport && (
+                          <Badge
+                            className={
+                              reconciliationReport.integrityStatus === "HEALTHY"
+                                ? "bg-emerald-500/15 text-emerald-700 border-emerald-400/30"
+                                : "bg-amber-500/15 text-amber-700 border-amber-400/30"
+                            }
+                          >
+                            {reconciliationReport.integrityStatus}
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Cross-checks active subscriptions, Razorpay checkout orders, quota top-ups, and official tax invoices for 100% ledger transparency.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={fetchReconciliationReport}
+                        disabled={reconciliationLoading}
+                        className="rounded-xl text-xs font-bold gap-1.5"
+                      >
+                        <RefreshCw className={`h-3.5 w-3.5 ${reconciliationLoading ? "animate-spin" : ""}`} />
+                        <span>Refresh Audit</span>
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={handleReconcileAll}
+                        disabled={isReconciling}
+                        className="rounded-xl text-xs font-bold gap-1.5 bg-[#145591] hover:bg-[#0f3f6c] text-white"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        <span>{isReconciling ? "Reconciling..." : "Auto-Sync & Reconcile All"}</span>
+                      </Button>
+                    </div>
+                  </div>
+
+                  {reconciliationReport && (
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-5">
+                      <div className="p-3 rounded-xl border bg-slate-50/70 dark:bg-slate-900/50">
+                        <span className="text-[10px] font-bold uppercase text-muted-foreground block">
+                          Paid Orders Total
+                        </span>
+                        <span className="text-lg font-black text-slate-900 dark:text-white">
+                          ₹{Number(reconciliationReport.summary?.totalPaidOrdersAmount || 0).toLocaleString()}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground block">
+                          {reconciliationReport.summary?.paidOrdersCount || 0} paid orders
+                        </span>
+                      </div>
+                      <div className="p-3 rounded-xl border bg-slate-50/70 dark:bg-slate-900/50">
+                        <span className="text-[10px] font-bold uppercase text-muted-foreground block">
+                          Paid Invoices Total
+                        </span>
+                        <span className="text-lg font-black text-emerald-600">
+                          ₹{Number(reconciliationReport.summary?.totalPaidInvoicesAmount || 0).toLocaleString()}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground block">
+                          {reconciliationReport.summary?.paidInvoicesCount || 0} paid invoices
+                        </span>
+                      </div>
+                      <div className="p-3 rounded-xl border bg-slate-50/70 dark:bg-slate-900/50">
+                        <span className="text-[10px] font-bold uppercase text-muted-foreground block">
+                          Ledger Variance
+                        </span>
+                        <span
+                          className={`text-lg font-black ${
+                            reconciliationReport.summary?.ledgerVariance === 0
+                              ? "text-emerald-600"
+                              : "text-amber-600"
+                          }`}
+                        >
+                          ₹{Number(reconciliationReport.summary?.ledgerVariance || 0).toLocaleString()}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground block">
+                          Orders vs Invoices diff
+                        </span>
+                      </div>
+                      <div className="p-3 rounded-xl border bg-slate-50/70 dark:bg-slate-900/50">
+                        <span className="text-[10px] font-bold uppercase text-muted-foreground block">
+                          Pending Checkouts
+                        </span>
+                        <span className="text-lg font-black text-amber-600">
+                          {reconciliationReport.summary?.pendingOrdersCount || 0}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground block">
+                          Awaiting payment/verify
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </Card>
+
+                {reconciliationReport?.anomalies?.unrecordedSubscriptions?.length > 0 && (
+                  <Card className="border-amber-200 dark:border-amber-900/60 shadow-sm overflow-hidden">
+                    <CardHeader className="py-3 px-4 bg-amber-50/60 dark:bg-amber-950/30 border-b border-amber-200/60">
+                      <CardTitle className="text-xs font-bold text-amber-900 dark:text-amber-200 flex items-center gap-2">
+                        <AlertTriangle className="h-4 w-4 text-amber-600" />
+                        Active Subscriptions Missing Payment / Invoice Records ({reconciliationReport.anomalies.unrecordedSubscriptions.length})
+                      </CardTitle>
+                    </CardHeader>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs text-left">
+                        <thead className="bg-slate-50 dark:bg-slate-900 border-b text-slate-500 font-bold uppercase">
+                          <tr>
+                            <th className="py-2.5 px-4">Institution</th>
+                            <th className="py-2.5 px-4">Active Plan</th>
+                            <th className="py-2.5 px-4">Seat Limit</th>
+                            <th className="py-2.5 px-4">Expected Plan Value</th>
+                            <th className="py-2.5 px-4">Period</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y">
+                          {reconciliationReport.anomalies.unrecordedSubscriptions.map((u: any) => (
+                            <tr key={u.institutionId}>
+                              <td className="py-2.5 px-4 font-bold">
+                                {u.institutionName} <span className="font-mono text-[10px] text-muted-foreground">({u.referralCode})</span>
+                              </td>
+                              <td className="py-2.5 px-4">{u.planName} ({u.billingCycle})</td>
+                              <td className="py-2.5 px-4">{u.seatLimit} Seats</td>
+                              <td className="py-2.5 px-4 font-bold">₹{Number(u.expectedAmount || 0).toLocaleString()}</td>
+                              <td className="py-2.5 px-4 text-muted-foreground">
+                                {u.currentPeriodEnd ? format(new Date(u.currentPeriodEnd), "MMM dd, yyyy") : "-"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </Card>
+                )}
+
+                {reconciliationReport?.anomalies?.pendingTopUpsAndOrders?.length > 0 && (
+                  <Card className="border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                    <CardHeader className="py-3 px-4 bg-slate-50/70 dark:bg-slate-900/50 border-b">
+                      <CardTitle className="text-xs font-bold flex items-center gap-2">
+                        <Clock className="h-4 w-4 text-amber-600" />
+                        Pending Orders & Quota Top-Ups ({reconciliationReport.anomalies.pendingTopUpsAndOrders.length})
+                      </CardTitle>
+                    </CardHeader>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs text-left">
+                        <thead className="bg-slate-50 dark:bg-slate-900 border-b text-slate-500 font-bold uppercase">
+                          <tr>
+                            <th className="py-2.5 px-4">Order ID</th>
+                            <th className="py-2.5 px-4">Institution</th>
+                            <th className="py-2.5 px-4">Description</th>
+                            <th className="py-2.5 px-4">Amount</th>
+                            <th className="py-2.5 px-4">Created</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y">
+                          {reconciliationReport.anomalies.pendingTopUpsAndOrders.map((p: any) => (
+                            <tr key={p.id}>
+                              <td className="py-2.5 px-4 font-mono font-bold text-[#145591]">{p.orderId}</td>
+                              <td className="py-2.5 px-4 font-semibold">{p.institutionName}</td>
+                              <td className="py-2.5 px-4">{p.description}</td>
+                              <td className="py-2.5 px-4 font-bold">₹{Number(p.amount || 0).toLocaleString()}</td>
+                              <td className="py-2.5 px-4 text-muted-foreground">
+                                {p.createdAt ? format(new Date(p.createdAt), "MMM dd, yyyy HH:mm") : "-"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </Card>
+                )}
+              </div>
             )}
           </TabsContent>
         </Tabs>

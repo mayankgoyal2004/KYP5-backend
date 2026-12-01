@@ -896,6 +896,7 @@ enum SubscriptionStatus {
 enum PaymentGateway {
   RAZORPAY
   STRIPE
+  MANUAL
 }
 
 enum PaymentOrderStatus {
@@ -980,7 +981,9 @@ model PaymentOrder {
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
 
-  institution Institution? @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+  institution     Institution?     @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+  invoice         Invoice?
+  quotaTopUpOrder QuotaTopUpOrder?
 
   @@index([orderId])
   @@index([status])
@@ -1046,6 +1049,12 @@ model Invoice {
   invoiceNumber  String    @unique
   institutionId  String
   subscriptionId String?
+  paymentOrderId String?   @unique
+  orderId        String?
+  paymentId      String?
+  type           String    @default("SUBSCRIPTION") // SUBSCRIPTION, QUOTA_TOPUP, MANUAL
+  description    String?
+  metadata       Json?
   amount         Float
   currency       String    @default("INR")
   status         String    @default("PAID")
@@ -1053,9 +1062,11 @@ model Invoice {
   issuedAt       DateTime  @default(now())
   paidAt         DateTime?
 
-  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  institution  Institution   @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  paymentOrder PaymentOrder? @relation(fields: [paymentOrderId], references: [id], onDelete: SetNull)
 
   @@index([institutionId])
+  @@index([orderId])
   @@map("invoices")
 }
 
@@ -1075,6 +1086,7 @@ model WebhookEvent {
 model QuotaTopUpOrder {
   id             String             @id @default(cuid())
   institutionId  String
+  paymentOrderId String?            @unique
   seatsPurchased Int
   amount         Float
   currency       String             @default("INR")
@@ -1085,7 +1097,8 @@ model QuotaTopUpOrder {
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
 
-  institution    Institution        @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  institution  Institution   @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  paymentOrder PaymentOrder? @relation(fields: [paymentOrderId], references: [id], onDelete: SetNull)
 
   @@index([institutionId])
   @@index([orderId])

@@ -23,6 +23,12 @@ export interface EnrichedInvoice {
   invoiceNumber: string;
   institutionId: string;
   subscriptionId?: string | null;
+  paymentOrderId?: string | null;
+  orderId?: string | null;
+  paymentId?: string | null;
+  type?: string;
+  description?: string | null;
+  metadata?: any;
   amount: number;
   currency: string;
   status: string;
@@ -83,11 +89,18 @@ export function formatInvoice(
   paymentOrder?: any
 ): EnrichedInvoice {
   const breakdown = calculateFinancialBreakdown(invoice.amount, invoice.currency || "INR");
+  const resolvedOrder = invoice.paymentOrder || paymentOrder || null;
+  const invMeta = (invoice.metadata as any) || (resolvedOrder?.metadata as any) || {};
 
-  const planName = subscription?.plan?.name || "KYP5 Institution Subscription";
-  const planCode = subscription?.plan?.code || "SAAS_PLAN";
-  const billingCycle = subscription?.billingCycle || "ANNUAL";
-  const seatLimit = subscription?.seatLimit || subscription?.plan?.maxStudents || 100;
+  const invoiceType =
+    invoice.type ||
+    invMeta.type ||
+    (invoice.invoiceNumber?.startsWith("INV-TOPUP-") ? "QUOTA_TOPUP" : "SUBSCRIPTION");
+
+  const planName = invMeta.planName || subscription?.plan?.name || "KYP5 Institution Subscription";
+  const planCode = invMeta.planCode || subscription?.plan?.code || "SAAS_PLAN";
+  const billingCycle = invMeta.billingCycle || subscription?.billingCycle || "ANNUAL";
+  const seatLimit = invMeta.maxStudents || subscription?.seatLimit || subscription?.plan?.maxStudents || 100;
 
   let periodStr = "";
   if (subscription?.currentPeriodStart && subscription?.currentPeriodEnd) {
@@ -104,23 +117,53 @@ export function formatInvoice(
     periodStr = `${s} to ${e}`;
   }
 
-  const lineItems: InvoiceLineItem[] = [
-    {
-      id: `item-${invoice.id}-1`,
-      title: `${planName} - ${billingCycle === "ANNUAL" ? "Annual" : "Monthly"} License`,
-      description: `Psychometric & Career Assessment SaaS Platform for up to ${seatLimit} student accounts, counselor workspace, cohort analytics, and automated reporting.`,
-      period: periodStr || undefined,
-      quantity: 1,
-      unitPrice: breakdown.subtotal,
-      totalPrice: breakdown.subtotal,
-    },
-  ];
+  const isTopUp = invoiceType === "QUOTA_TOPUP";
+  const seatsPurchased = Number(invMeta.seatsPurchased || 0);
+
+  const lineItems: InvoiceLineItem[] = isTopUp
+    ? [
+        {
+          id: `item-${invoice.id}-1`,
+          title: seatsPurchased
+            ? `Student Quota Top-Up (+${seatsPurchased} Seats)`
+            : invoice.description || "Additional Student Quota Top-Up",
+          description: seatsPurchased
+            ? `One-time institutional capacity expansion adding ${seatsPurchased} permanent student assessment seats to active subscription.`
+            : "Additional student assessment seat capacity expansion.",
+          period: "Valid for Active Subscription",
+          quantity: seatsPurchased || 1,
+          unitPrice: seatsPurchased
+            ? Math.round((breakdown.subtotal / seatsPurchased) * 100) / 100
+            : breakdown.subtotal,
+          totalPrice: breakdown.subtotal,
+        },
+      ]
+    : [
+        {
+          id: `item-${invoice.id}-1`,
+          title: `${planName} - ${billingCycle === "ANNUAL" ? "Annual" : "Monthly"} License`,
+          description: `Psychometric & Career Assessment SaaS Platform for up to ${seatLimit} student accounts, counselor workspace, cohort analytics, and automated reporting.`,
+          period: periodStr || undefined,
+          quantity: 1,
+          unitPrice: breakdown.subtotal,
+          totalPrice: breakdown.subtotal,
+        },
+      ];
+
+  const resolvedOrderId = invoice.orderId || resolvedOrder?.orderId || null;
+  const resolvedPaymentId = invoice.paymentId || resolvedOrder?.paymentId || null;
 
   return {
     id: invoice.id,
     invoiceNumber: invoice.invoiceNumber,
     institutionId: invoice.institutionId,
     subscriptionId: invoice.subscriptionId,
+    paymentOrderId: invoice.paymentOrderId || resolvedOrder?.id || null,
+    orderId: resolvedOrderId,
+    paymentId: resolvedPaymentId,
+    type: invoiceType,
+    description: invoice.description || lineItems[0]?.title,
+    metadata: invMeta,
     amount: invoice.amount,
     currency: invoice.currency || "INR",
     status: invoice.status || "PAID",
@@ -148,12 +191,12 @@ export function formatInvoice(
           plan: subscription.plan,
         }
       : null,
-    paymentDetails: paymentOrder
+    paymentDetails: resolvedOrder || resolvedOrderId || resolvedPaymentId
       ? {
-          gateway: paymentOrder.gateway || "RAZORPAY",
-          orderId: paymentOrder.orderId,
-          paymentId: paymentOrder.paymentId,
-          status: paymentOrder.status,
+          gateway: resolvedOrder?.gateway || "RAZORPAY",
+          orderId: resolvedOrderId,
+          paymentId: resolvedPaymentId,
+          status: resolvedOrder?.status || invoice.status,
         }
       : {
           gateway: "DIRECT_INVOICE",
