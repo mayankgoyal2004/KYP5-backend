@@ -1,7 +1,9 @@
 import fs from "fs/promises";
 import path from "path";
 import Handlebars from "handlebars";
-import puppeteer, { type Browser } from "puppeteer";
+import puppeteer from "puppeteer";
+
+type Browser = Awaited<ReturnType<typeof puppeteer.launch>>;
 
 // Caches to optimize performance and prevent redundant file I/O
 let compiledTemplate: Handlebars.TemplateDelegate | null = null;
@@ -34,7 +36,7 @@ async function getBrowserInstance(): Promise<Browser> {
         "--no-first-run",
       ],
     })
-    .then((browser) => {
+    .then((browser: Browser) => {
       sharedBrowser = browser;
       browser.on("disconnected", () => {
         if (sharedBrowser === browser) {
