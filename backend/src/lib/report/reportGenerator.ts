@@ -678,6 +678,10 @@ export async function generateAssessmentReport(
 
   const studentNameRaw = attempt.user.name || "Student";
   const studentInitial = studentNameRaw.trim().charAt(0).toUpperCase() || "S";
+  const totalQuestions = Number(attempt.totalQuestions || 0);
+  const attemptedCount = Number(attempt.attemptedCount || 0);
+  const isIncompleteAssessment = totalQuestions > 0 && attemptedCount < totalQuestions;
+  const unattemptedCount = Math.max(0, totalQuestions - attemptedCount);
 
   // Prepare dynamic data object
   const html = compiledTemplate({
@@ -691,6 +695,10 @@ export async function generateAssessmentReport(
     primaryCluster,
     rankedGroupsFormatted,
     zeroGroupsFootnote,
+    isIncompleteAssessment,
+    totalQuestions,
+    attemptedCount,
+    unattemptedCount,
     student: {
       ...attempt.user,
       name: studentNameRaw,

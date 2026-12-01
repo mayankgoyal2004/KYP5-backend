@@ -1051,9 +1051,11 @@
         </tr>
       </table>
 
+      {{#if isIncompleteAssessment}}
       <div class="gold-callout">
-        <strong>Data check:</strong> Verify the recorded date of birth and address before issuing this report; both are retained as supplied.
+        <strong>Assessment Disclaimer:</strong> Only {{attemptedCount}} out of {{totalQuestions}} questions were attempted ({{unattemptedCount}} unattempted). Because all questions were not completed, the psychometric scores and career recommendations in this report may be affected.
       </div>
+      {{/if}}
 
       <div class="section-label">CONFIDENTIALITY &amp; DISCLAIMER</div>
       <p class="disclaimer-box">{{template.disclaimerText}}</p>
