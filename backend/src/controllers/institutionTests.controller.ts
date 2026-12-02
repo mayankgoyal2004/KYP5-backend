@@ -125,12 +125,16 @@ export const getTenantTests = catchAsync(async (req: TenantRequest, res: Respons
     const isSuperAdminTest = t.institutionId === null;
     let accessCode = t.accessCode;
     let expiresAt: Date | null = t.endDate;
+    let effectivePasscode: string | null = t.passcode;
 
     if (isSuperAdminTest) {
       const invite = invitesByTestId.get(t.id);
       if (invite) {
         accessCode = invite.accessCode;
         expiresAt = invite.expiresAt;
+        effectivePasscode = invite.passcode || null;
+      } else {
+        effectivePasscode = null;
       }
     }
 
@@ -148,8 +152,8 @@ export const getTenantTests = catchAsync(async (req: TenantRequest, res: Respons
       visibility: t.visibility,
       isPublic: t.isPublic,
       accessCode,
-      passcode: isSuperAdminTest ? null : t.passcode,
-      hasPasscode: Boolean(t.passcode),
+      passcode: effectivePasscode,
+      hasPasscode: Boolean(effectivePasscode),
       maxAttemptsPerUser: t.maxAttemptsPerUser,
       questionCount: t._count.questions,
       questionsToDisplay: t.questionsToDisplay,
@@ -342,6 +346,34 @@ export const getTenantTestById = catchAsync(async (req: TenantRequest, res: Resp
     throw ApiError.notFound("Test not found or access denied");
   }
 
+  const isSuperAdminTest = test.institutionId === null;
+  let accessCode = test.accessCode;
+  let expiresAt: Date | null = test.endDate;
+
+  const [institution, invite] = await Promise.all([
+    prisma.institution.findUnique({
+      where: { id: institutionId },
+      select: { referralCode: true },
+    }),
+    isSuperAdminTest
+      ? prisma.institutionTestInvite.findFirst({
+          where: { institutionId, testId: test.id },
+          select: { accessCode: true, expiresAt: true, passcode: true },
+        })
+      : Promise.resolve(null),
+  ]);
+
+  let effectivePasscode: string | null = isSuperAdminTest ? null : test.passcode;
+  if (isSuperAdminTest && invite) {
+    accessCode = invite.accessCode;
+    expiresAt = invite.expiresAt;
+    effectivePasscode = invite.passcode || null;
+  }
+
+  const shareParam = institution?.referralCode
+    ? `?ref=${encodeURIComponent(institution.referralCode)}`
+    : `?inst=${encodeURIComponent(institutionId)}`;
+
   const frontendBaseUrl =
     process.env.FRONTEND_URL ||
     process.env.STUDENT_PORTAL_URL ||
@@ -350,8 +382,19 @@ export const getTenantTestById = catchAsync(async (req: TenantRequest, res: Resp
   res.json(
     ApiResponse.success({
       ...test,
-      hasPasscode: Boolean(test.passcode),
-      shareUrl: test.accessCode ? `${frontendBaseUrl}/exam/invite/${test.accessCode}` : null,
+      accessCode,
+      passcode: effectivePasscode,
+      hasPasscode: Boolean(effectivePasscode),
+      totalAttempts: test._count?.testAttempts ?? 0,
+      isSuperAdminTest,
+      isCustom: !isSuperAdminTest,
+      canEdit: !isSuperAdminTest,
+      canDelete: !isSuperAdminTest,
+      canManageQuestions: !isSuperAdminTest,
+      source: isSuperAdminTest ? "SUPER_ADMIN" : "INSTITUTION",
+      expiresAt: expiresAt ? expiresAt.toISOString() : null,
+      isExpired: Boolean(expiresAt && new Date(expiresAt) < new Date()),
+      shareUrl: accessCode ? `${frontendBaseUrl}/exam/invite/${accessCode}${shareParam}` : null,
     })
   );
 });
@@ -477,7 +520,10 @@ export const deleteTenantTest = catchAsync(async (req: TenantRequest, res: Respo
 export const regenerateTenantTestLink = catchAsync(async (req: TenantRequest, res: Response) => {
   const institutionId = req.tenant?.institutionId;
   const testId = req.params.testId as string;
-  const { expiryOption, customExpiryDate } = req.body || {};
+  const { expiryOption, customExpiryDate, passcode } = req.body || {};
+  const hasPasscodeInput = passcode !== undefined;
+  const normalizedPasscode =
+    passcode && String(passcode).trim() ? String(passcode).trim() : null;
 
   if (!institutionId) throw ApiError.badRequest("Tenant context missing");
 
@@ -545,6 +591,7 @@ export const regenerateTenantTestLink = catchAsync(async (req: TenantRequest, re
       update: {
         accessCode,
         ...(newExpiresAt !== undefined && { expiresAt: newExpiresAt }),
+        ...(hasPasscodeInput && { passcode: normalizedPasscode }),
         updatedAt: new Date(),
       },
       create: {
@@ -552,6 +599,7 @@ export const regenerateTenantTestLink = catchAsync(async (req: TenantRequest, re
         testId,
         accessCode,
         expiresAt: newExpiresAt !== undefined ? newExpiresAt : null,
+        passcode: hasPasscodeInput ? normalizedPasscode : null,
       },
     });
 
@@ -561,6 +609,8 @@ export const regenerateTenantTestLink = catchAsync(async (req: TenantRequest, re
         accessCode: invite.accessCode,
         expiresAt: invite.expiresAt ? invite.expiresAt.toISOString() : null,
         isExpired,
+        passcode: invite.passcode || null,
+        hasPasscode: Boolean(invite.passcode),
         shareUrl: `${frontendBaseUrl}/exam/invite/${invite.accessCode}${shareParam}`,
       }, "Super Admin assessment student invite link regenerated successfully")
     );
@@ -571,6 +621,7 @@ export const regenerateTenantTestLink = catchAsync(async (req: TenantRequest, re
       data: {
         accessCode,
         ...(newExpiresAt !== undefined && { endDate: newExpiresAt }),
+        ...(hasPasscodeInput && { passcode: normalizedPasscode }),
       },
     });
 
@@ -580,10 +631,99 @@ export const regenerateTenantTestLink = catchAsync(async (req: TenantRequest, re
         accessCode: updated.accessCode,
         expiresAt: updated.endDate ? updated.endDate.toISOString() : null,
         isExpired,
+        passcode: updated.passcode || null,
+        hasPasscode: Boolean(updated.passcode),
         shareUrl: `${frontendBaseUrl}/exam/invite/${updated.accessCode}${shareParam}`,
       }, "Custom assessment student invite link regenerated successfully")
     );
   }
+});
+
+/**
+ * 6b. PATCH /api/institution-portal/tests/:testId/invite-passcode
+ * Set, update, or remove per-institution passcode on a Super Admin or Custom test invite
+ */
+export const updateTenantTestInvitePasscode = catchAsync(async (req: TenantRequest, res: Response) => {
+  const institutionId = req.tenant?.institutionId;
+  const testId = req.params.testId as string;
+  const { passcode } = req.body || {};
+
+  if (!institutionId) throw ApiError.badRequest("Tenant context missing");
+
+  const normalizedPasscode =
+    passcode && String(passcode).trim() ? String(passcode).trim() : null;
+
+  const test = await prisma.test.findFirst({
+    where: {
+      id: testId,
+      OR: [
+        { institutionId },
+        { institutionId: null, isDeleted: false, isActive: true },
+      ],
+    },
+  });
+
+  if (!test) {
+    throw ApiError.notFound("Test not found or access denied");
+  }
+
+  if (test.institutionId === null) {
+    let invite = await prisma.institutionTestInvite.findUnique({
+      where: { institutionId_testId: { institutionId, testId } },
+    });
+
+    if (invite) {
+      invite = await prisma.institutionTestInvite.update({
+        where: { id: invite.id },
+        data: { passcode: normalizedPasscode },
+      });
+    } else {
+      let accessCode = generateAccessCode();
+      while (
+        (await prisma.institutionTestInvite.findUnique({ where: { accessCode } })) ||
+        (await prisma.test.findUnique({ where: { accessCode } }))
+      ) {
+        accessCode = generateAccessCode();
+      }
+      invite = await prisma.institutionTestInvite.create({
+        data: {
+          institutionId,
+          testId,
+          accessCode,
+          passcode: normalizedPasscode,
+        },
+      });
+    }
+
+    return res.json(
+      ApiResponse.success(
+        {
+          passcode: invite.passcode || null,
+          hasPasscode: Boolean(invite.passcode),
+        },
+        normalizedPasscode
+          ? "Passcode protection enabled for this assessment link"
+          : "Passcode protection removed"
+      )
+    );
+  }
+
+  const updated = await prisma.test.update({
+    where: { id: testId },
+    data: { passcode: normalizedPasscode },
+  });
+
+  return res.json(
+    ApiResponse.success(
+      {
+        passcode: updated.passcode || null,
+        hasPasscode: Boolean(updated.passcode),
+      },
+      normalizedPasscode
+        ? "Passcode protection enabled for this assessment"
+        : "Passcode protection removed"
+    )
+  );
 });
 
 /**

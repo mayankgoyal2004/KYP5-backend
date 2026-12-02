@@ -6,6 +6,7 @@ import {
   useUpdateTenantTestMutation,
   useDeleteTenantTestMutation,
   useRegenerateTenantTestLinkMutation,
+  useUpdateTenantTestPasscodeMutation,
   useTenantDashboardQuery,
 } from "../hooks/useTenantData";
 import {
@@ -62,6 +63,9 @@ export default function InstitutionTests() {
   const [regenerateTarget, setRegenerateTarget] = useState(null);
   const [regenerateExpiryOption, setRegenerateExpiryOption] = useState("24h");
   const [regenerateCustomDate, setRegenerateCustomDate] = useState("");
+  const [regeneratePasscode, setRegeneratePasscode] = useState("");
+  const [passcodeTarget, setPasscodeTarget] = useState(null);
+  const [passcodeInput, setPasscodeInput] = useState("");
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [tabFilter, setTabFilter] = useState("all"); // "all" | "custom" | "superadmin"
   const [viewMode, setViewMode] = useState("grid"); // "grid" | "table"
@@ -70,6 +74,7 @@ export default function InstitutionTests() {
   const { data: dashboardData } = useTenantDashboardQuery();
   const deleteMutation = useDeleteTenantTestMutation();
   const regenerateMutation = useRegenerateTenantTestLinkMutation();
+  const updatePasscodeMutation = useUpdateTenantTestPasscodeMutation();
 
   const tests = Array.isArray(testsData)
     ? testsData
@@ -123,12 +128,50 @@ export default function InstitutionTests() {
     }
   };
 
+  const handleOpenRegenerate = (test) => {
+    setRegenerateTarget(test);
+    setRegeneratePasscode(test?.passcode || "");
+  };
+
+  const handleOpenPasscodeModal = (test) => {
+    setPasscodeTarget(test);
+    setPasscodeInput(test?.passcode || "");
+  };
+
+  const generateRandomPasscode = () => {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let code = "";
+    for (let i = 0; i < 6; i++) {
+      code += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return code;
+  };
+
+  const handleSavePasscode = async (newCode) => {
+    if (!passcodeTarget) return;
+    try {
+      const trimmed = newCode !== undefined ? String(newCode).trim() : passcodeInput.trim();
+      const res = await updatePasscodeMutation.mutateAsync({
+        testId: passcodeTarget.id,
+        passcode: trimmed || null,
+      });
+      toast.success(
+        res?.message ||
+          (trimmed ? "Passcode protection saved!" : "Passcode protection removed.")
+      );
+      setPasscodeTarget(null);
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to update passcode.");
+    }
+  };
+
   const handleConfirmRegenerate = async (testId) => {
     try {
       const res = await regenerateMutation.mutateAsync({
         testId,
         expiryOption: regenerateExpiryOption,
         customExpiryDate: regenerateExpiryOption === "custom" ? regenerateCustomDate : undefined,
+        passcode: regeneratePasscode.trim() || null,
       });
       toast.success("Student access link regenerated with updated expiry!");
       if (shareModalTest?.id === testId && res.data) {
@@ -138,6 +181,8 @@ export default function InstitutionTests() {
           shareUrl: res.data.shareUrl,
           expiresAt: res.data.expiresAt,
           isExpired: res.data.isExpired,
+          passcode: res.data.passcode,
+          hasPasscode: res.data.hasPasscode,
         }));
       }
       setRegenerateTarget(null);
@@ -371,7 +416,10 @@ export default function InstitutionTests() {
                           <DropdownMenuItem onClick={() => setShareModalTest(test)}>
                             <Share2 className="h-4 w-4 mr-2" /> Share Link & QR
                           </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => setRegenerateTarget(test)}>
+                          <DropdownMenuItem onClick={() => handleOpenPasscodeModal(test)}>
+                            <Lock className="h-4 w-4 mr-2 text-amber-600" /> {test.hasPasscode ? "Update Passcode" : "Set Passcode"}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => handleOpenRegenerate(test)}>
                             <RefreshCw className="h-4 w-4 mr-2 text-primary" /> Regenerate Link & Expiry
                           </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => handleCopyLink(test)}>
@@ -389,7 +437,10 @@ export default function InstitutionTests() {
                           <DropdownMenuItem onClick={() => setShareModalTest(test)}>
                             <Share2 className="h-4 w-4 mr-2" /> Share Link & QR
                           </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => setRegenerateTarget(test)}>
+                          <DropdownMenuItem onClick={() => handleOpenPasscodeModal(test)}>
+                            <Lock className="h-4 w-4 mr-2 text-amber-600" /> {test.hasPasscode ? "Update Passcode" : "Set Passcode"}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => handleOpenRegenerate(test)}>
                             <RefreshCw className="h-4 w-4 mr-2" /> Regenerate Link & Expiry
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
@@ -630,7 +681,10 @@ export default function InstitutionTests() {
                             <DropdownMenuItem onClick={() => setShareModalTest(test)}>
                               <Share2 className="h-3.5 w-3.5 mr-2" /> Share Link & QR
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => setRegenerateTarget(test)}>
+                            <DropdownMenuItem onClick={() => handleOpenPasscodeModal(test)}>
+                              <Lock className="h-3.5 w-3.5 mr-2 text-amber-600" /> {test.hasPasscode ? "Update Passcode" : "Set Passcode"}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleOpenRegenerate(test)}>
                               <RefreshCw className="h-3.5 w-3.5 mr-2 text-primary" /> Regenerate Link & Expiry
                             </DropdownMenuItem>
                             {!test.isSuperAdminTest && (
@@ -788,6 +842,30 @@ export default function InstitutionTests() {
                   </div>
                 )}
               </div>
+
+              {/* Optional Passcode Input */}
+              <div className="space-y-1.5 pt-2 border-t">
+                <label className="font-semibold text-foreground flex items-center justify-between">
+                  <span className="flex items-center gap-1.5">
+                    <Lock className="h-3.5 w-3.5 text-amber-600" />
+                    Invite Passcode (Optional — Prevents Link Misuse)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setRegeneratePasscode(generateRandomPasscode())}
+                    className="text-[11px] font-semibold text-primary hover:underline"
+                  >
+                    Generate Random
+                  </button>
+                </label>
+                <Input
+                  type="text"
+                  placeholder="Leave blank for no passcode, e.g. KYP2026"
+                  value={regeneratePasscode}
+                  onChange={(e) => setRegeneratePasscode(e.target.value)}
+                  className="text-xs font-mono"
+                />
+              </div>
             </div>
 
             <DialogFooter className="gap-2 sm:gap-0 pt-3">
@@ -810,6 +888,86 @@ export default function InstitutionTests() {
                 <RefreshCw className={`h-3.5 w-3.5 ${regenerateMutation.isPending ? "animate-spin" : ""}`} />
                 {regenerateMutation.isPending ? "Generating..." : "Regenerate Secure Link"}
               </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* 7b. Set / Update Passcode Dialog (Works for Super Admin & Custom Tests) */}
+      {passcodeTarget && (
+        <Dialog open={Boolean(passcodeTarget)} onOpenChange={(open) => !open && setPasscodeTarget(null)}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <div className="w-10 h-10 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mb-1">
+                <Lock className="h-5 w-5" />
+              </div>
+              <DialogTitle className="text-base font-bold">
+                {passcodeTarget?.hasPasscode ? "Update Invite Passcode" : "Set Invite Passcode"}
+              </DialogTitle>
+              <DialogDescription className="text-xs text-muted-foreground leading-relaxed pt-1">
+                Protect <span className="font-semibold text-foreground">"{passcodeTarget?.title}"</span> so only students with this passcode can start the assessment under your institution link.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-3 py-2 text-xs">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="font-semibold text-foreground">Access Passcode</label>
+                  <button
+                    type="button"
+                    onClick={() => setPasscodeInput(generateRandomPasscode())}
+                    className="text-[11px] font-semibold text-primary hover:underline"
+                  >
+                    Generate Random Code
+                  </button>
+                </div>
+                <Input
+                  type="text"
+                  placeholder="e.g. KYP2026"
+                  value={passcodeInput}
+                  onChange={(e) => setPasscodeInput(e.target.value)}
+                  className="text-xs font-mono"
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  Students opening your invite link will be asked to enter this passcode before starting the exam.
+                </p>
+              </div>
+            </div>
+
+            <DialogFooter className="flex-col-reverse sm:flex-row sm:justify-between gap-2 pt-2">
+              {passcodeTarget?.hasPasscode ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="text-destructive border-destructive/30 hover:bg-destructive/10"
+                  disabled={updatePasscodeMutation.isPending}
+                  onClick={() => handleSavePasscode("")}
+                >
+                  Remove Passcode
+                </Button>
+              ) : (
+                <div />
+              )}
+              <div className="flex items-center gap-2 justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPasscodeTarget(null)}
+                  disabled={updatePasscodeMutation.isPending}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={updatePasscodeMutation.isPending || !passcodeInput.trim()}
+                  onClick={() => handleSavePasscode()}
+                >
+                  {updatePasscodeMutation.isPending ? "Saving..." : "Save Passcode"}
+                </Button>
+              </div>
             </DialogFooter>
           </DialogContent>
         </Dialog>

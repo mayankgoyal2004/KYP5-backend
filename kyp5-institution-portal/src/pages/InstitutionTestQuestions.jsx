@@ -83,7 +83,10 @@ export default function InstitutionTestQuestions() {
     (q.text || "").toLowerCase().includes(search.toLowerCase())
   );
 
-  const isSuperAdminTest = Boolean(test?.isSuperAdminTest);
+  const isSuperAdminTest =
+    Boolean(test?.isSuperAdminTest) ||
+    test?.institutionId === null ||
+    test?.source === "SUPER_ADMIN";
 
   const handleCopyLink = () => {
     if (!test?.shareUrl) return;
@@ -353,7 +356,11 @@ export default function InstitutionTestQuestions() {
                 {test.title}
               </h1>
               <p className="text-xs text-muted-foreground line-clamp-2 max-w-3xl">
-                {test.instructions || "Standard psychometric assessment for candidate career mapping."}
+                {(test.instructions || "")
+                  .replace(/<[^>]*>/g, " ")
+                  .replace(/&nbsp;/gi, " ")
+                  .replace(/\s+/g, " ")
+                  .trim() || "Standard psychometric assessment for candidate career mapping."}
               </p>
             </div>
 

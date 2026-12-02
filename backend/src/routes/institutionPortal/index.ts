@@ -40,6 +40,7 @@ import {
   updateTenantTest,
   deleteTenantTest,
   regenerateTenantTestLink,
+  updateTenantTestInvitePasscode,
   getTenantTestQuestions,
   getTenantTestQuestionById,
   createTenantTestQuestion,
@@ -109,6 +110,7 @@ router.get("/tests/:testId", getTenantTestById);
 router.put("/tests/:testId", updateTenantTest);
 router.delete("/tests/:testId", deleteTenantTest);
 router.post("/tests/:testId/regenerate-link", regenerateTenantTestLink);
+router.patch("/tests/:testId/invite-passcode", updateTenantTestInvitePasscode);
 
 // Question Management for Custom Institution Tests
 router.get("/tests/:testId/questions", getTenantTestQuestions);

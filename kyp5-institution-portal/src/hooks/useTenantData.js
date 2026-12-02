@@ -421,6 +421,21 @@ export function useRegenerateTenantTestLinkMutation() {
   });
 }
 
+// 29a. Update Per-Institution Invite Passcode Mutation
+export function useUpdateTenantTestPasscodeMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ testId, passcode }) => {
+      const res = await api.patch(`/institution/tests/${testId}/invite-passcode`, { passcode });
+      return res.data;
+    },
+    onSuccess: (_, { testId }) => {
+      qc.invalidateQueries({ queryKey: ["tenant-tests"] });
+      if (testId) qc.invalidateQueries({ queryKey: ["tenant-test", testId] });
+    },
+  });
+}
+
 // 29b. Dynamic Student Quota Top-Up Packs Query
 export function useQuotaTopUpPacksQuery() {
   return useQuery({
