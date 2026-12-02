@@ -1009,5 +1009,129 @@ export const toggleTenantStaffStatus = async (req: TenantRequest, res: Response)
   }
 };
 
+/**
+ * 16. GET /api/institution/attempts/:attemptId
+ * Fetch full attempt evaluation details (answer sheet, points, group breakdown, stats) for a student in this institution
+ */
+export const getTenantAttemptDetail = async (req: TenantRequest, res: Response) => {
+  try {
+    const institutionId = req.tenant?.institutionId;
+    const attemptId = req.params.attemptId as string;
+
+    if (!institutionId) {
+      return res.status(400).json({ success: false, message: "Tenant context missing" });
+    }
+
+    const attempt = await prisma.testAttempt.findUnique({
+      where: { id: attemptId },
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            institutionId: true,
+            schoolInstitute: true,
+          },
+        },
+        test: {
+          select: {
+            id: true,
+            title: true,
+            duration: true,
+          },
+        },
+        assessmentResult: true,
+        generatedReport: true,
+        userAnswers: {
+          orderBy: { question: { order: "asc" } },
+          include: {
+            question: {
+              select: {
+                id: true,
+                text: true,
+                order: true,
+                options: {
+                  orderBy: { order: "asc" },
+                  include: {
+                    assessmentScores: {
+                      include: {
+                        group: { select: { id: true, name: true, color: true } },
+                        subGroup: { select: { id: true, name: true } },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            option: {
+              select: {
+                id: true,
+                text: true,
+                assessmentScores: {
+                  include: {
+                    group: { select: { id: true, name: true, color: true } },
+                    subGroup: { select: { id: true, name: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!attempt || attempt.user?.institutionId !== institutionId) {
+      return res.status(404).json({ success: false, message: "Test attempt not found" });
+    }
+
+    const enrichedAnswers = (attempt.userAnswers || []).map((ans: any) => {
+      const options = ans.question?.options || [];
+      const optionMaxPoints = options.reduce((max: number, opt: any) => {
+        const optSum = (opt.assessmentScores || []).reduce(
+          (s: number, sc: any) => s + Number(sc.score || 0),
+          0
+        );
+        return Math.max(max, optSum);
+      }, 0);
+
+      const selectedOpt =
+        options.find((o: any) => o.id === ans.selectedOptionId) || ans.option;
+      const selectedScores = selectedOpt?.assessmentScores || [];
+      const pointsAwarded = selectedScores.reduce(
+        (s: number, sc: any) => s + Number(sc.score || 0),
+        0
+      );
+
+      return {
+        ...ans,
+        pointsAwarded: Math.round(pointsAwarded * 100) / 100,
+        maxPoints: Math.round(optionMaxPoints * 100) / 100,
+        scoreBreakdown: selectedScores.map((sc: any) => ({
+          groupName: sc.group?.name || "",
+          subGroupName: sc.subGroup?.name || null,
+          score: Number(sc.score || 0),
+          color: sc.group?.color || null,
+        })),
+      };
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        ...attempt,
+        userAnswers: enrichedAnswers,
+      },
+    });
+  } catch (error: any) {
+    console.error("Error fetching tenant attempt detail:", error);
+    return res.status(500).json({
+      success: false,
+      message: error?.message || "Failed to fetch attempt details",
+    });
+  }
+};
+
 
 

@@ -36,6 +36,9 @@ import {
   Link2,
   Check,
   Copy,
+  BarChart3,
+  PieChart,
+  Eye,
 } from "lucide-react";
 import { useTenantAuth } from "../contexts/TenantAuthContext";
 import {
@@ -47,6 +50,7 @@ import {
   useToggleStudentStatusMutation,
   useImportStudentsMutation,
   useCreateCounselingMutation,
+  useTenantAttemptDetailQuery,
 } from "../hooks/useTenantData";
 import { Card, CardContent } from "../components/ui/card";
 import { Button } from "../components/ui/button";
@@ -116,6 +120,12 @@ export default function StudentRoster() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [selectedStudentForReport, setSelectedStudentForReport] = useState(null);
+  const [selectedAttemptForEval, setSelectedAttemptForEval] = useState(null);
+  const [evalTab, setEvalTab] = useState("answers"); // "answers" | "analytics"
+  const { data: attemptDetailRes, isLoading: isEvalLoading } = useTenantAttemptDetailQuery(
+    selectedAttemptForEval?.id || null
+  );
+  const evalAttempt = attemptDetailRes?.data || null;
   const [selectedStudentForCounseling, setSelectedStudentForCounseling] = useState(null);
 
   // Form State
@@ -1423,17 +1433,33 @@ export default function StudentRoster() {
                       </div>
                     )}
 
-                    <div className="pt-2 flex justify-end">
-                      <a
-                        href={getReportDownloadUrl(attempt)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-xl text-xs font-bold shadow-xs hover:bg-primary/90 transition-all cursor-pointer"
+                    <div className="pt-2 flex flex-wrap items-center justify-end gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="rounded-xl text-xs font-bold gap-1.5"
+                        onClick={() => {
+                          setEvalTab("answers");
+                          setSelectedAttemptForEval(attempt);
+                        }}
                       >
-                        <FileText className="h-4 w-4" />
-                        <span>Download Full PDF Report</span>
-                        <ExternalLink className="h-3.5 w-3.5 opacity-70" />
-                      </a>
+                        <Eye className="h-3.5 w-3.5" />
+                        <span>Evaluate Attempt</span>
+                      </Button>
+
+                      {isCompleted && (
+                        <a
+                          href={getReportDownloadUrl(attempt)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-xl text-xs font-bold shadow-xs hover:bg-primary/90 transition-all cursor-pointer"
+                        >
+                          <FileText className="h-4 w-4" />
+                          <span>Download Full PDF Report</span>
+                          <ExternalLink className="h-3.5 w-3.5 opacity-70" />
+                        </a>
+                      )}
                     </div>
                   </div>
                 );
@@ -1448,6 +1474,285 @@ export default function StudentRoster() {
               </div>
             )}
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ─── MODAL 4b: FULL ATTEMPT EVALUATION (ADMIN-STYLE ANSWER SHEET & STATS) ─── */}
+      <Dialog
+        open={Boolean(selectedAttemptForEval)}
+        onOpenChange={(open) => !open && setSelectedAttemptForEval(null)}
+      >
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-lg">
+              <BarChart3 className="h-5 w-5 text-primary" />
+              <span>
+                Attempt Evaluation: {evalAttempt?.test?.title || selectedAttemptForEval?.test?.title || "Assessment"}
+              </span>
+            </DialogTitle>
+            <DialogDescription>
+              {evalAttempt?.user?.name || selectedStudentForReport?.name} •{" "}
+              {evalAttempt?.user?.email || selectedStudentForReport?.email}
+            </DialogDescription>
+          </DialogHeader>
+
+          {isEvalLoading ? (
+            <div className="py-16 flex flex-col items-center justify-center gap-3 text-xs text-muted-foreground">
+              <Loader2 className="h-7 w-7 animate-spin text-primary" />
+              <span>Loading answer sheet and score breakdown...</span>
+            </div>
+          ) : !evalAttempt ? (
+            <div className="p-8 text-center text-xs text-muted-foreground">
+              Unable to load evaluation details for this attempt.
+            </div>
+          ) : (
+            (() => {
+              const answers = evalAttempt.userAnswers || [];
+              const totalQuestions =
+                evalAttempt.totalQuestions || evalAttempt.test?.totalQuestions || answers.length;
+              const attemptedCount = answers.filter(
+                (a) =>
+                  (Array.isArray(a.selectedOptionIds) && a.selectedOptionIds.length > 0) ||
+                  Boolean(a.selectedOptionId)
+              ).length;
+              const totalPointsAwarded = answers.reduce(
+                (sum, a) => sum + Number(a.pointsAwarded || 0),
+                0
+              );
+              const timeMins = evalAttempt.timeSpent ? Math.floor(evalAttempt.timeSpent / 60) : 0;
+              const timeSecs = evalAttempt.timeSpent ? evalAttempt.timeSpent % 60 : 0;
+              const rankedGroups = Array.isArray(evalAttempt.assessmentResult?.rankedGroups)
+                ? evalAttempt.assessmentResult.rankedGroups
+                : [];
+              const isAttemptCompleted = evalAttempt.status === "COMPLETED";
+
+              return (
+                <div className="space-y-4 py-1">
+                  {/* KPI Summary Strip */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="p-3 rounded-xl border bg-muted/20">
+                      <span className="text-[10px] uppercase font-bold text-muted-foreground">Status</span>
+                      <div className="mt-1">
+                        <Badge variant={isAttemptCompleted ? "success" : "warning"} className="text-[10px]">
+                          {evalAttempt.status}
+                        </Badge>
+                      </div>
+                    </div>
+                    <div className="p-3 rounded-xl border bg-muted/20">
+                      <span className="text-[10px] uppercase font-bold text-muted-foreground">Questions Attempted</span>
+                      <p className="text-sm font-bold text-foreground mt-0.5">
+                        {attemptedCount} / {totalQuestions}
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-xl border bg-muted/20">
+                      <span className="text-[10px] uppercase font-bold text-muted-foreground">Total Points</span>
+                      <p className="text-sm font-bold text-primary mt-0.5">
+                        {Math.round(totalPointsAwarded * 100) / 100} pts
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-xl border bg-muted/20">
+                      <span className="text-[10px] uppercase font-bold text-muted-foreground">Time Spent</span>
+                      <p className="text-sm font-bold text-foreground mt-0.5">
+                        {timeMins}m {timeSecs}s
+                      </p>
+                    </div>
+                  </div>
+
+                  {totalQuestions > 0 && attemptedCount < totalQuestions && (
+                    <div className="p-3 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-xs flex items-center gap-2">
+                      <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
+                      <span>
+                        <strong>Incomplete Attempt:</strong> Only {attemptedCount} of {totalQuestions} questions were answered ({totalQuestions - attemptedCount} unanswered).
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Tabs: Answer Sheet vs Performance Stats */}
+                  <div className="flex items-center justify-between border-b gap-2">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setEvalTab("answers")}
+                        className={`px-3 py-2 text-xs font-bold border-b-2 transition-colors flex items-center gap-1.5 ${
+                          evalTab === "answers"
+                            ? "border-primary text-primary"
+                            : "border-transparent text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        <FileText className="h-3.5 w-3.5" /> Answer Sheet ({answers.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEvalTab("analytics")}
+                        className={`px-3 py-2 text-xs font-bold border-b-2 transition-colors flex items-center gap-1.5 ${
+                          evalTab === "analytics"
+                            ? "border-primary text-primary"
+                            : "border-transparent text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        <PieChart className="h-3.5 w-3.5" /> Performance Stats
+                      </button>
+                    </div>
+
+                    {isAttemptCompleted && (
+                      <a
+                        href={getReportDownloadUrl(evalAttempt)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 mb-1 bg-primary text-primary-foreground rounded-lg text-xs font-bold hover:bg-primary/90"
+                      >
+                        <FileText className="h-3.5 w-3.5" />
+                        <span>Download PDF Report</span>
+                      </a>
+                    )}
+                  </div>
+
+                  {evalTab === "answers" ? (
+                    <div className="space-y-3">
+                      {answers.length === 0 ? (
+                        <div className="p-8 text-center border border-dashed rounded-xl text-xs text-muted-foreground">
+                          No recorded answers found for this attempt yet.
+                        </div>
+                      ) : (
+                        answers.map((answer, idx) => {
+                          const question = answer.question;
+                          if (!question) return null;
+                          const selectedIds =
+                            Array.isArray(answer.selectedOptionIds) && answer.selectedOptionIds.length > 0
+                              ? answer.selectedOptionIds
+                              : answer.selectedOptionId
+                              ? [answer.selectedOptionId]
+                              : [];
+                          const isUnanswered = selectedIds.length === 0;
+                          const awardedPts = answer.pointsAwarded ?? 0;
+                          const maxPts = answer.maxPoints ?? question.marks ?? 0;
+
+                          return (
+                            <div
+                              key={answer.id || idx}
+                              className={`p-4 rounded-xl border space-y-3 ${
+                                isUnanswered ? "bg-muted/20 border-border" : "bg-card border-primary/20"
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="flex items-start gap-3">
+                                  <span
+                                    className={`h-8 w-8 shrink-0 rounded-lg flex items-center justify-center font-bold font-mono text-xs ${
+                                      isUnanswered
+                                        ? "bg-muted text-muted-foreground"
+                                        : "bg-primary/10 text-primary"
+                                    }`}
+                                  >
+                                    Q{question.order || idx + 1}
+                                  </span>
+                                  <h4 className="text-xs sm:text-sm font-semibold text-foreground leading-relaxed pt-1">
+                                    {question.text}
+                                  </h4>
+                                </div>
+                                <div className="text-right shrink-0">
+                                  <p className="text-xs font-bold text-foreground">
+                                    {maxPts > 0 ? `${awardedPts} / ${maxPts} pts` : `${awardedPts} pts`}
+                                  </p>
+                                  {Array.isArray(answer.scoreBreakdown) && answer.scoreBreakdown.length > 0 && (
+                                    <div className="flex flex-wrap justify-end gap-1 mt-1">
+                                      {answer.scoreBreakdown.map((sb, sIdx) => (
+                                        <span
+                                          key={sIdx}
+                                          className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-primary/10 text-primary"
+                                        >
+                                          {sb.groupName}: +{sb.score}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="grid sm:grid-cols-2 gap-2">
+                                {(question.options || []).map((opt, optIdx) => {
+                                  const isSelected = selectedIds.includes(opt.id);
+                                  const label = String.fromCharCode(65 + optIdx);
+                                  return (
+                                    <div
+                                      key={opt.id}
+                                      className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-xs ${
+                                        isSelected
+                                          ? "border-primary bg-primary/5 font-semibold text-foreground"
+                                          : "border-border bg-background text-muted-foreground"
+                                      }`}
+                                    >
+                                      <span className="font-bold">{label}.</span>
+                                      <span className="flex-1">{opt.text}</span>
+                                      {isSelected && (
+                                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-primary uppercase">
+                                          <CheckCircle2 className="h-3.5 w-3.5" /> Selected
+                                        </span>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {evalAttempt.assessmentResult?.primaryGroup && (
+                        <div className="p-4 rounded-xl border bg-primary/5 border-primary/20 space-y-1">
+                          <span className="text-[10px] font-bold uppercase text-primary">
+                            Primary Career / Stream Match
+                          </span>
+                          <p className="text-base font-bold text-foreground">
+                            {evalAttempt.assessmentResult.primaryGroup.name}
+                          </p>
+                          {evalAttempt.assessmentResult.recommendationSummary && (
+                            <p className="text-xs text-muted-foreground">
+                              {evalAttempt.assessmentResult.recommendationSummary}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {rankedGroups.length > 0 ? (
+                        <div className="p-4 rounded-xl border bg-card space-y-3">
+                          <h4 className="text-xs font-bold uppercase text-muted-foreground">
+                            Domain / Stream Distribution
+                          </h4>
+                          <div className="space-y-3">
+                            {rankedGroups.map((rg, idx) => (
+                              <div key={rg.groupId || idx} className="space-y-1">
+                                <div className="flex justify-between text-xs font-semibold">
+                                  <span>{rg.name}</span>
+                                  <span>
+                                    {Number(rg.percentage || 0).toFixed(1)}% ({rg.rawScore ?? 0} pts)
+                                  </span>
+                                </div>
+                                <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full transition-all"
+                                    style={{
+                                      width: `${Math.min(100, Math.max(0, Number(rg.percentage || 0)))}%`,
+                                      backgroundColor: rg.color || "#2563eb",
+                                    }}
+                                  />
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="p-8 text-center border border-dashed rounded-xl text-xs text-muted-foreground">
+                          Performance statistics will appear once the assessment is completed and scored.
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()
+          )}
         </DialogContent>
       </Dialog>
 

@@ -6,17 +6,22 @@
     <title>{{test.title}} - {{student.name}}</title>
     <style>
       :root {
-        --cream: #F5F1E8;
-        --forest: #153D32;
-        --forest-mid: #39765D;
-        --sage: #E7EDE2;
-        --sage-border: #D4DDD0;
-        --gold: #B68D40;
-        --gold-bg: #F4E6C8;
-        --ink: #1D2B26;
-        --muted: #5C6B66;
-        --card-bg: #FFFFFF;
-        --card-border: #E4E0D6;
+        --page-bg: #FFFFFF;
+        --navy: #123D79;
+        --navy-dark: #0F294A;
+        --blue: #1D6FE8;
+        --blue-soft: #EBF3FE;
+        --blue-row: #F4F8FE;
+        --blue-border: #D6E4F7;
+        --teal: #089E7A;
+        --amber-bg: #FDF3DC;
+        --amber-border: #F5DDA8;
+        --amber-text: #92400E;
+        --gold: #F5B841;
+        --ink: #0F172A;
+        --body: #334155;
+        --muted: #64748B;
+        --border: #E2E8F0;
       }
 
       * {
@@ -26,7 +31,7 @@
       }
 
       html, body {
-        background: #E8E3D9;
+        background: #E2E8F0;
         color: var(--ink);
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
         font-size: 13px;
@@ -35,16 +40,12 @@
         print-color-adjust: exact !important;
       }
 
-      .serif {
-        font-family: Georgia, "Times New Roman", Cambria, serif;
-      }
-
       .report-page {
         width: 210mm;
         height: 297mm;
-        background: var(--cream);
+        background: var(--page-bg);
         margin: 0 auto 24px auto;
-        padding: 13mm 15mm 13mm 15mm;
+        padding: 13mm 15mm 12mm 15mm;
         position: relative;
         display: flex;
         flex-direction: column;
@@ -53,13 +54,23 @@
         page-break-inside: avoid;
       }
 
+      .report-page::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 6px;
+        background: var(--blue);
+      }
+
       .report-page:last-child {
         page-break-after: auto;
       }
 
       @media print {
         html, body {
-          background: var(--cream) !important;
+          background: #FFFFFF !important;
           margin: 0 !important;
           padding: 0 !important;
         }
@@ -80,9 +91,9 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding-bottom: 8px;
-        border-bottom: 1px solid #C5CFC8;
-        margin-bottom: 18px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 20px;
         flex-shrink: 0;
       }
 
@@ -96,7 +107,7 @@
         width: 22px;
         height: 22px;
         border-radius: 999px;
-        border: 2.5px solid var(--forest);
+        border: 2.5px solid var(--navy-dark);
         position: relative;
         display: inline-block;
       }
@@ -104,114 +115,147 @@
       .kyp-mark::after {
         content: "";
         position: absolute;
-        width: 8px;
-        height: 8px;
+        width: 7px;
+        height: 7px;
         border-radius: 999px;
-        background: var(--forest);
-        top: 2px;
-        right: 2px;
+        background: var(--blue);
+        top: 1px;
+        right: 1px;
       }
 
       .brand-name {
-        font-family: Georgia, "Times New Roman", serif;
-        font-size: 17px;
-        font-weight: 700;
-        letter-spacing: 0.06em;
-        color: var(--forest);
+        font-size: 18px;
+        font-weight: 800;
+        letter-spacing: 0.02em;
+        color: var(--navy-dark);
       }
 
       .inst-logo-mini {
-        height: 22px;
-        max-width: 90px;
+        height: 28px;
+        max-width: 130px;
         object-fit: contain;
-        border-radius: 3px;
+        border-radius: 4px;
       }
 
       .topbar-right {
         font-size: 9.5px;
         font-weight: 700;
-        letter-spacing: 0.1em;
+        letter-spacing: 0.08em;
         text-transform: uppercase;
         color: var(--muted);
       }
 
       .page-footer {
         margin-top: auto;
-        padding-top: 8px;
-        border-top: 1px solid #D8D3C8;
+        padding-top: 10px;
+        border-top: 1px solid var(--border);
         display: flex;
         align-items: center;
         justify-content: space-between;
         font-size: 9px;
-        font-weight: 600;
+        font-weight: 700;
         letter-spacing: 0.08em;
         text-transform: uppercase;
         color: var(--muted);
         flex-shrink: 0;
       }
 
+      .page-footer .page-num {
+        font-size: 10.5px;
+        color: var(--ink);
+        font-weight: 800;
+      }
+
       /* ─── Shared Typography ─── */
-      .eyebrow {
+      .eyebrow-pill {
+        display: inline-block;
+        background: var(--amber-bg);
+        color: var(--navy-dark);
         font-size: 9.5px;
-        font-weight: 700;
-        letter-spacing: 0.12em;
+        font-weight: 800;
+        letter-spacing: 0.1em;
         text-transform: uppercase;
-        color: var(--forest-mid);
-        margin-bottom: 6px;
+        padding: 6px 14px;
+        border-radius: 999px;
+        margin-bottom: 18px;
+        width: fit-content;
       }
 
       .page-h1 {
-        font-family: Georgia, "Times New Roman", serif;
-        font-size: 32px;
-        font-weight: 700;
-        line-height: 1.12;
-        color: var(--forest);
+        font-size: 29px;
+        font-weight: 800;
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+        color: var(--navy-dark);
         margin-bottom: 6px;
       }
 
       .cover-h1 {
-        font-family: Georgia, "Times New Roman", serif;
-        font-size: 42px;
-        font-weight: 700;
-        line-height: 1.08;
-        color: var(--forest);
-        margin-bottom: 8px;
+        font-size: 46px;
+        font-weight: 800;
+        line-height: 1.05;
+        letter-spacing: -0.025em;
+        color: var(--navy-dark);
+        margin-bottom: 10px;
+      }
+
+      .cover-h1 .accent {
+        color: var(--blue);
+        display: block;
       }
 
       .page-subtitle {
         font-size: 13px;
         color: var(--muted);
-        margin-bottom: 18px;
+        margin-bottom: 20px;
       }
 
       .section-label {
         font-size: 9.5px;
-        font-weight: 700;
-        letter-spacing: 0.1em;
+        font-weight: 800;
+        letter-spacing: 0.09em;
         text-transform: uppercase;
-        color: var(--forest-mid);
-        margin-bottom: 8px;
+        color: var(--blue);
+        margin-bottom: 10px;
+      }
+
+      .body-copy {
+        font-size: 12.5px;
+        line-height: 1.65;
+        color: var(--body);
+        margin-bottom: 18px;
+      }
+
+      .muted-footnote {
+        font-size: 10.5px;
+        line-height: 1.55;
+        color: var(--muted);
+        margin-top: 10px;
       }
 
       /* ─── Page 1: Cover ─── */
-      .cover-illustration {
+      .cover-hero-box {
         width: 100%;
-        border-radius: 10px;
-        overflow: hidden;
-        margin: 14px 0 22px 0;
-        background: var(--sage);
+        background: #E9F2FD;
+        border-radius: 16px;
+        padding: 20px 24px 12px 24px;
+        margin: 10px 0 24px 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
       }
 
-      .cover-illustration img {
+      .cover-hero-box svg {
         width: 100%;
-        height: auto;
+        max-height: 255px;
         display: block;
       }
 
       .cover-meta-band {
-        border-top: 1px solid #C5CFC8;
-        border-bottom: 1px solid #C5CFC8;
-        padding: 16px 0;
+        background: var(--navy);
+        color: #FFFFFF;
+        border-radius: 14px;
+        padding: 18px 24px;
         display: grid;
         grid-template-columns: 1fr 1fr;
         gap: 20px;
@@ -219,251 +263,244 @@
       }
 
       .cover-meta-label {
-        font-size: 9.5px;
+        font-size: 9px;
         font-weight: 700;
         letter-spacing: 0.1em;
         text-transform: uppercase;
-        color: var(--forest-mid);
+        color: var(--gold);
         margin-bottom: 4px;
       }
 
       .cover-student-name {
-        font-family: Georgia, "Times New Roman", serif;
-        font-size: 26px;
-        font-weight: 700;
-        color: var(--forest);
-        line-height: 1.15;
+        font-size: 20px;
+        font-weight: 800;
+        color: #FFFFFF;
       }
 
       .cover-eval-id {
-        font-size: 12.5px;
-        font-weight: 700;
-        color: var(--ink);
-        margin-top: 4px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #E2E8F0;
         word-break: break-all;
+        margin-top: 4px;
       }
 
       .cover-contact {
         font-size: 11.5px;
-        color: var(--ink);
-        line-height: 1.7;
+        color: var(--muted);
+        line-height: 1.6;
       }
 
       .cover-contact strong {
-        color: var(--forest);
+        color: var(--navy-dark);
+        font-weight: 700;
       }
 
-      /* ─── Page 2: Profile ─── */
+      /* ─── Page 2: Personal Information ─── */
       .evaluatee-banner {
-        background: var(--forest);
+        background: var(--navy);
         color: #FFFFFF;
-        padding: 16px 20px;
-        border-radius: 6px;
+        border-radius: 14px;
+        padding: 16px 22px;
         display: flex;
         align-items: center;
         gap: 16px;
-        margin-bottom: 16px;
+        margin-bottom: 18px;
       }
 
       .evaluatee-avatar {
         width: 46px;
         height: 46px;
         border-radius: 999px;
-        background: var(--forest-mid);
-        border: 1.5px solid rgba(255, 255, 255, 0.28);
+        background: #2B62B5;
+        color: #FFFFFF;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-family: Georgia, "Times New Roman", serif;
-        font-size: 22px;
-        font-weight: 700;
-        color: #FFFFFF;
+        font-size: 20px;
+        font-weight: 800;
         flex-shrink: 0;
       }
 
       .evaluatee-kicker {
         font-size: 9px;
         font-weight: 700;
-        letter-spacing: 0.12em;
+        letter-spacing: 0.1em;
         text-transform: uppercase;
-        color: #D4B475;
-        margin-bottom: 2px;
+        color: var(--gold);
       }
 
       .evaluatee-name {
-        font-family: Georgia, "Times New Roman", serif;
-        font-size: 23px;
-        font-weight: 700;
+        font-size: 20px;
+        font-weight: 800;
         color: #FFFFFF;
       }
 
       .profile-table {
         width: 100%;
         border-collapse: collapse;
-        margin-bottom: 16px;
+        margin-bottom: 18px;
+        border-radius: 10px;
+        overflow: hidden;
       }
 
-      .profile-table tr {
-        border-bottom: 1px solid #DFDAD0;
+      .profile-table tr:nth-child(odd) {
+        background: #FFFFFF;
+      }
+
+      .profile-table tr:nth-child(even) {
+        background: var(--blue-row);
       }
 
       .profile-table td {
-        padding: 9px 4px;
+        padding: 10px 16px;
         font-size: 12px;
-        vertical-align: top;
+        border-bottom: 1px solid #EEF2F7;
       }
 
-      .profile-table td.p-label {
-        width: 34%;
+      .profile-table .p-label {
+        width: 38%;
         color: var(--muted);
         font-weight: 500;
       }
 
-      .profile-table td.p-value {
-        color: var(--ink);
-        font-weight: 500;
+      .profile-table .p-value {
+        width: 62%;
+        color: var(--navy-dark);
+        font-weight: 600;
       }
 
       .gold-callout {
-        background: var(--gold-bg);
-        border-radius: 4px;
-        padding: 11px 14px;
-        font-size: 11px;
-        color: #463A22;
+        background: var(--amber-bg);
+        border: 1px solid var(--amber-border);
+        border-radius: 10px;
+        padding: 12px 16px;
+        font-size: 11.5px;
+        line-height: 1.5;
+        color: var(--amber-text);
         margin-bottom: 18px;
-        line-height: 1.45;
       }
 
       .gold-callout strong {
-        color: #2B2110;
+        color: var(--navy-dark);
       }
 
       .disclaimer-box {
-        font-size: 10.8px;
-        color: var(--ink);
-        line-height: 1.55;
+        font-size: 11px;
+        line-height: 1.6;
+        color: var(--muted);
       }
 
       /* ─── Page 3: About ─── */
-      .about-illustration {
-        background: var(--sage);
-        border-radius: 10px;
-        padding: 18px;
+      .about-illustration-box {
+        width: 100%;
+        background: #E8F4F4;
+        border-radius: 16px;
+        padding: 18px 24px 10px 24px;
+        margin-bottom: 20px;
         display: flex;
-        justify-content: center;
         align-items: center;
-        margin-bottom: 18px;
+        justify-content: center;
       }
 
-      .about-illustration img {
-        width: 82%;
-        max-height: 175px;
-        object-fit: contain;
+      .about-illustration-box svg {
+        width: 100%;
+        max-height: 215px;
         display: block;
-      }
-
-      .body-copy {
-        font-size: 12.2px;
-        color: var(--ink);
-        line-height: 1.6;
-        margin-bottom: 18px;
       }
 
       .dimensions-grid {
         display: grid;
         grid-template-columns: repeat(5, 1fr);
         gap: 10px;
-        margin-bottom: 18px;
+        margin-bottom: 20px;
       }
 
       .dimension-card {
-        background: var(--card-bg);
-        border: 1px solid var(--card-border);
-        border-radius: 8px;
-        padding: 14px 8px;
+        background: #FFFFFF;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 16px 8px;
         text-align: center;
       }
 
       .dimension-icon {
-        width: 28px;
-        height: 28px;
+        width: 24px;
+        height: 24px;
         margin: 0 auto 8px auto;
-        display: block;
+        color: var(--blue);
       }
 
       .dimension-title {
         font-size: 11.5px;
         font-weight: 700;
-        color: var(--forest);
+        color: var(--navy-dark);
       }
 
-      .sage-callout {
-        background: var(--sage);
-        border-radius: 6px;
-        padding: 16px 18px;
+      .sky-callout {
+        background: var(--blue-soft);
+        border-radius: 14px;
+        padding: 18px 22px;
       }
 
-      .sage-callout h3 {
-        font-size: 15px;
-        font-weight: 700;
-        color: var(--forest);
+      .sky-callout h3 {
+        font-size: 16px;
+        font-weight: 800;
+        color: var(--navy-dark);
         margin-bottom: 6px;
       }
 
-      .sage-callout p {
-        font-size: 11.5px;
-        color: var(--ink);
-        line-height: 1.55;
+      .sky-callout p {
+        font-size: 12px;
+        line-height: 1.6;
+        color: var(--body);
       }
 
-      /* ─── Page 4: Assessment / Why Stream Choice Matters ─── */
+      /* ─── Page 4: Assessment ─── */
       .quote-banner {
-        background: var(--forest);
+        background: var(--navy);
         color: #FFFFFF;
-        padding: 18px 22px;
-        border-radius: 4px;
-        margin-bottom: 16px;
+        border-radius: 14px;
+        padding: 20px 24px;
+        margin-bottom: 18px;
       }
 
       .quote-text {
-        font-family: Georgia, "Times New Roman", serif;
+        font-size: 14px;
         font-style: italic;
-        font-size: 13.5px;
         line-height: 1.55;
-        color: #F8F6F0;
-        position: relative;
-        padding-left: 22px;
+        color: #F8FAFC;
+        margin-bottom: 8px;
+        display: flex;
+        gap: 10px;
       }
 
       .quote-mark {
-        position: absolute;
-        left: 0;
-        top: -2px;
-        font-size: 24px;
-        color: #D4A853;
+        font-size: 28px;
+        line-height: 0.9;
+        color: var(--gold);
         font-style: normal;
-        line-height: 1;
+        font-weight: 800;
       }
 
       .quote-author {
-        margin-top: 8px;
-        padding-left: 22px;
         font-size: 10.5px;
-        color: #C7D4CE;
+        color: #CBD5E1;
+        padding-left: 22px;
       }
 
       .influences-grid {
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: 10px;
-        margin-bottom: 18px;
+        gap: 12px;
+        margin-bottom: 22px;
       }
 
       .influence-card {
-        background: var(--card-bg);
-        border: 1px solid var(--card-border);
-        border-radius: 8px;
-        padding: 12px 14px;
+        background: #FFFFFF;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 12px 16px;
         display: flex;
         align-items: flex-start;
         gap: 10px;
@@ -471,21 +508,19 @@
 
       .num-badge {
         font-size: 11px;
-        font-weight: 700;
-        color: var(--forest-mid);
-        min-width: 18px;
-        margin-top: 1px;
+        font-weight: 800;
+        color: var(--blue);
+        margin-top: 2px;
       }
 
       .influence-title {
-        font-size: 12px;
+        font-size: 13px;
         font-weight: 700;
-        color: var(--ink);
-        margin-bottom: 2px;
+        color: var(--navy-dark);
       }
 
       .influence-sub {
-        font-size: 10.5px;
+        font-size: 11px;
         color: var(--muted);
       }
 
@@ -500,127 +535,120 @@
       }
 
       .intrinsic-box {
+        border-radius: 12px;
         padding: 14px 12px;
         text-align: center;
-        border-radius: 3px;
       }
 
-      .intrinsic-box.gold {
-        background: var(--gold-bg);
+      .intrinsic-box.amber {
+        background: var(--amber-bg);
       }
 
-      .intrinsic-box.sage {
-        background: var(--sage);
+      .intrinsic-box.sky {
+        background: var(--blue-soft);
       }
 
       .intrinsic-box h4 {
         font-size: 14px;
-        font-weight: 700;
-        color: var(--forest);
-        margin-bottom: 3px;
+        font-weight: 800;
+        color: var(--navy-dark);
+        margin-bottom: 2px;
       }
 
       .intrinsic-box p {
-        font-size: 10.5px;
+        font-size: 11px;
         color: var(--muted);
       }
 
       .connector-wrap {
+        height: 28px;
         position: relative;
-        height: 26px;
-        width: 68%;
-        margin: 0 auto;
+        margin: 0 16%;
       }
 
-      .connector-horizontal {
-        position: absolute;
-        top: 12px;
-        left: 0;
-        right: 0;
-        height: 1.5px;
-        background: var(--gold);
-      }
-
-      .connector-left, .connector-mid, .connector-right {
+      .connector-left,
+      .connector-mid,
+      .connector-right {
         position: absolute;
         top: 0;
         width: 1.5px;
-        height: 12px;
-        background: var(--gold);
+        background: var(--teal);
       }
 
-      .connector-left { left: 0; }
-      .connector-mid { left: 50%; transform: translateX(-50%); height: 26px; }
-      .connector-right { right: 0; }
+      .connector-left { left: 0; height: 14px; }
+      .connector-mid { left: 50%; height: 28px; transform: translateX(-50%); }
+      .connector-right { right: 0; height: 14px; }
+
+      .connector-horizontal {
+        position: absolute;
+        top: 14px;
+        left: 0;
+        right: 0;
+        height: 1.5px;
+        background: var(--teal);
+      }
 
       .choice-pill {
-        background: var(--forest);
-        color: #FFFFFF;
-        width: 220px;
+        width: 44%;
         margin: 0 auto;
-        padding: 11px 16px;
+        background: var(--navy);
+        color: #FFFFFF;
         text-align: center;
+        padding: 11px 16px;
+        border-radius: 10px;
         font-size: 13px;
         font-weight: 700;
-        border-radius: 3px;
       }
 
       /* ─── Page 5: Approach ─── */
       .approach-callout {
-        background: var(--gold-bg);
-        border-radius: 4px;
-        padding: 16px 18px;
+        background: var(--amber-bg);
+        border-radius: 14px;
+        padding: 18px 22px;
         display: flex;
         align-items: flex-start;
         gap: 14px;
-        margin-bottom: 16px;
-      }
-
-      .approach-callout img {
-        width: 28px;
-        height: 28px;
-        flex-shrink: 0;
-        margin-top: 2px;
+        margin-bottom: 18px;
       }
 
       .approach-callout h3 {
-        font-size: 15.5px;
-        font-weight: 700;
-        color: var(--forest);
+        font-size: 16px;
+        font-weight: 800;
+        color: var(--navy-dark);
         margin-bottom: 4px;
       }
 
       .approach-callout p {
-        font-size: 11.5px;
-        color: var(--ink);
-        line-height: 1.5;
+        font-size: 12px;
+        line-height: 1.55;
+        color: var(--body);
       }
 
       .frameworks-list {
         display: flex;
         flex-direction: column;
         gap: 10px;
-        margin-bottom: 18px;
+        margin-bottom: 16px;
       }
 
       .framework-row {
-        background: var(--card-bg);
-        border: 1px solid var(--card-border);
-        border-radius: 8px;
-        padding: 12px 14px;
+        background: #FFFFFF;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 14px 16px;
         display: flex;
         align-items: center;
         gap: 14px;
       }
 
       .circle-num {
-        width: 28px;
-        height: 28px;
+        width: 30px;
+        height: 30px;
         border-radius: 999px;
-        background: var(--sage);
-        color: var(--forest-mid);
-        font-size: 10.5px;
-        font-weight: 700;
+        background: var(--blue-soft);
+        color: var(--blue);
+        font-size: 11px;
+        font-weight: 800;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -628,9 +656,9 @@
       }
 
       .framework-title {
-        font-size: 13px;
+        font-size: 13.5px;
         font-weight: 700;
-        color: var(--ink);
+        color: var(--navy-dark);
       }
 
       .framework-author {
@@ -638,52 +666,43 @@
         color: var(--muted);
       }
 
-      .muted-footnote {
-        font-size: 10.5px;
-        color: var(--muted);
-        line-height: 1.5;
-      }
-
-      /* ─── Page 6: Career Domains ─── */
+      /* ─── Page 6: Career Clusters ─── */
       .clusters-stack {
         display: flex;
         flex-direction: column;
-        gap: 11px;
-        margin-bottom: 12px;
+        gap: 9px;
       }
 
       .cluster-card {
-        background: var(--card-bg);
-        border: 1px solid var(--card-border);
-        border-radius: 6px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
         overflow: hidden;
-        page-break-inside: avoid;
+        background: #FFFFFF;
       }
 
       .cluster-head {
-        padding: 8px 12px;
+        padding: 7px 14px;
         display: flex;
         align-items: center;
         gap: 8px;
-        font-size: 12.5px;
+        font-size: 12px;
         font-weight: 700;
       }
 
       .cluster-head.primary {
-        background: var(--forest);
+        background: var(--navy);
         color: #FFFFFF;
       }
 
       .cluster-head.secondary {
-        background: var(--sage);
-        color: var(--forest);
+        background: var(--blue-soft);
+        color: var(--navy-dark);
       }
 
       .cluster-head img {
-        width: 17px;
-        height: 17px;
+        width: 14px;
+        height: 14px;
         object-fit: contain;
-        flex-shrink: 0;
       }
 
       .cluster-head.primary img {
@@ -691,227 +710,236 @@
       }
 
       .cluster-rows {
-        padding: 2px 12px;
+        background: #FFFFFF;
       }
 
       .cluster-row {
-        display: flex;
-        align-items: flex-start;
-        padding: 6px 0;
-        border-bottom: 1px solid #F0EDE5;
-        font-size: 11px;
-      }
-
-      .cluster-row:last-child {
-        border-bottom: none;
+        display: grid;
+        grid-template-columns: 34% 66%;
+        padding: 5.5px 14px;
+        font-size: 10.8px;
+        border-top: 1px solid #F1F5F9;
+        align-items: center;
       }
 
       .cluster-career-name {
-        width: 28%;
         font-weight: 700;
-        color: var(--ink);
-        padding-right: 10px;
+        color: var(--navy-dark);
       }
 
       .cluster-career-desc {
-        width: 72%;
         color: var(--muted);
       }
 
-      /* ─── Page 7: Results ─── */
-      .result-hero {
-        background: var(--forest);
-        color: #FFFFFF;
-        padding: 22px 24px;
-        border-radius: 4px;
+      /* ─── Page 7: Results (Donut + Distribution) ─── */
+      .results-card {
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 24px 26px;
+        display: grid;
+        grid-template-columns: 220px 1fr;
+        gap: 28px;
+        align-items: center;
+        margin-bottom: 20px;
+        background: #FFFFFF;
+      }
+
+      .donut-wrap {
+        position: relative;
+        width: 210px;
+        height: 210px;
+        margin: 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .donut-center {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        pointer-events: none;
+        padding: 0 26px;
+      }
+
+      .donut-pct {
+        font-size: 28px;
+        font-weight: 800;
+        color: var(--navy-dark);
+        line-height: 1.1;
+      }
+
+      .donut-label {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--muted);
+        margin-top: 2px;
+      }
+
+      .dist-list {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .dist-row {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 20px;
-        margin-bottom: 20px;
+        padding: 11px 0;
+        border-bottom: 1px solid #F1F5F9;
+        font-size: 13px;
       }
 
-      .result-hero-pct {
-        font-family: Georgia, "Times New Roman", serif;
-        font-size: 40px;
-        font-weight: 700;
-        line-height: 1.05;
-        color: #FFFFFF;
+      .dist-row:last-child {
+        border-bottom: none;
       }
 
-      .result-hero-group {
-        font-size: 14px;
-        font-weight: 700;
-        color: #FFFFFF;
-        margin-top: 6px;
-      }
-
-      .result-hero-desc {
-        font-size: 12px;
-        color: #D7E2DD;
-        max-width: 240px;
-        line-height: 1.5;
-      }
-
-      .bars-list {
+      .dist-left {
         display: flex;
-        flex-direction: column;
-        gap: 14px;
-        margin-bottom: 22px;
-      }
-
-      .bar-row-head {
-        display: flex;
-        justify-content: space-between;
-        align-items: baseline;
-        margin-bottom: 5px;
-        font-size: 12px;
-      }
-
-      .bar-row-name {
-        font-weight: 700;
+        align-items: center;
+        gap: 10px;
         color: var(--ink);
-      }
-
-      .bar-row-pct {
         font-weight: 600;
-        color: var(--ink);
       }
 
-      .bar-track {
-        width: 100%;
-        height: 13px;
-        background: var(--sage);
-        border-radius: 3px;
-        overflow: hidden;
+      .dist-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 999px;
+        flex-shrink: 0;
       }
 
-      .bar-fill {
-        height: 100%;
-        border-radius: 3px;
+      .dist-pct {
+        font-weight: 800;
+        color: var(--navy-dark);
       }
 
       .recommended-cluster-banner {
-        background: var(--forest);
+        background: var(--navy);
         color: #FFFFFF;
-        padding: 16px 20px;
-        border-radius: 4px;
-        margin-bottom: 18px;
+        border-radius: 14px;
+        padding: 20px 24px;
+        margin-bottom: 20px;
       }
 
       .rc-kicker {
         font-size: 9px;
-        font-weight: 700;
-        letter-spacing: 0.12em;
+        font-weight: 800;
+        letter-spacing: 0.1em;
         text-transform: uppercase;
-        color: #D4B475;
+        color: var(--gold);
         margin-bottom: 4px;
       }
 
       .rc-title {
-        font-family: Georgia, "Times New Roman", serif;
-        font-size: 20px;
-        font-weight: 700;
+        font-size: 22px;
+        font-weight: 800;
         color: #FFFFFF;
         margin-bottom: 4px;
       }
 
       .rc-sub {
-        font-size: 11.5px;
-        color: #D7E2DD;
+        font-size: 12px;
+        color: #CBD5E1;
       }
 
       /* ─── Page 8: Recommendation ─── */
       .rec-hero-card {
-        background: var(--forest);
+        background: var(--navy);
         color: #FFFFFF;
-        padding: 18px 20px;
-        border-radius: 4px;
+        border-radius: 16px;
+        padding: 22px 24px;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 16px;
-        margin-bottom: 16px;
+        gap: 20px;
+        margin-bottom: 18px;
       }
 
       .rec-hero-kicker {
         font-size: 9px;
-        font-weight: 700;
-        letter-spacing: 0.12em;
+        font-weight: 800;
+        letter-spacing: 0.1em;
         text-transform: uppercase;
-        color: #D4B475;
+        color: var(--gold);
         margin-bottom: 4px;
       }
 
       .rec-hero-title {
-        font-family: Georgia, "Times New Roman", serif;
-        font-size: 26px;
-        font-weight: 700;
+        font-size: 28px;
+        font-weight: 800;
         color: #FFFFFF;
-        margin-bottom: 4px;
+        line-height: 1.15;
+        margin-bottom: 6px;
       }
 
       .rec-hero-sub {
-        font-size: 11.5px;
-        color: #D7E2DD;
+        font-size: 12px;
+        color: #CBD5E1;
+        line-height: 1.5;
       }
 
       .rec-hero-badge {
-        width: 136px;
-        height: 76px;
-        background: var(--sage);
-        border-radius: 6px;
+        width: 145px;
+        height: 92px;
+        border-radius: 12px;
+        background: #E9F2FD;
         display: flex;
         align-items: center;
         justify-content: center;
+        padding: 10px;
         flex-shrink: 0;
       }
 
       .rec-hero-badge img {
-        width: 58px;
-        height: 58px;
+        width: 100%;
+        height: 100%;
         object-fit: contain;
       }
 
       .career-options-list {
         display: flex;
         flex-direction: column;
-        gap: 10px;
-        margin-bottom: 16px;
+        gap: 8px;
+        margin-bottom: 14px;
       }
 
       .career-option-card {
-        background: var(--card-bg);
-        border: 1px solid var(--card-border);
-        border-radius: 8px;
-        padding: 12px 14px;
+        background: #FFFFFF;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 11px 14px;
         display: flex;
         align-items: center;
-        gap: 14px;
+        gap: 12px;
       }
 
       .career-icon-box {
-        width: 34px;
-        height: 34px;
-        border-radius: 6px;
-        background: var(--sage);
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        background: var(--blue-soft);
         display: flex;
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
+        padding: 7px;
       }
 
       .career-icon-box img {
-        width: 20px;
-        height: 20px;
+        width: 100%;
+        height: 100%;
         object-fit: contain;
       }
 
       .career-opt-title {
-        font-size: 13px;
+        font-size: 13.5px;
         font-weight: 700;
-        color: var(--ink);
-        margin-bottom: 2px;
+        color: var(--navy-dark);
       }
 
       .career-opt-desc {
@@ -920,56 +948,102 @@
       }
 
       .counselor-cta {
-        background: var(--gold-bg);
-        border-radius: 4px;
-        padding: 16px 18px;
+        background: var(--amber-bg);
+        border-radius: 14px;
+        padding: 16px 22px;
         display: flex;
-        justify-content: space-between;
         align-items: flex-end;
-        margin-top: 10px;
+        justify-content: space-between;
+        margin-top: 8px;
       }
 
       .counselor-cta h4 {
-        font-size: 13.5px;
-        font-weight: 700;
-        color: var(--forest);
+        font-size: 14px;
+        font-weight: 800;
+        color: var(--navy-dark);
         margin-bottom: 4px;
       }
 
       .counselor-cta p {
-        font-size: 11px;
-        color: var(--ink);
+        font-size: 11.5px;
+        color: var(--body);
         line-height: 1.55;
       }
 
       .team-signoff {
-        font-size: 11.5px;
-        font-weight: 700;
-        color: var(--forest-mid);
+        font-size: 12px;
+        font-weight: 800;
+        color: var(--blue);
       }
     </style>
   </head>
-
   <body>
     <!-- ═══ PAGE 1: COVER ══════════════════════════════════════════════════ -->
     <section class="report-page">
       <div class="page-topbar">
         <div class="brand-lockup">
+          {{#if branding.hasCustomInstitutionLogo}}
+          <img src="{{branding.logoBase64}}" class="inst-logo-mini" alt="{{branding.institutionName}}" />
+          <span class="brand-name">{{branding.institutionName}}</span>
+          {{else}}
           <span class="kyp-mark"></span>
           <span class="brand-name">KYP5</span>
-          {{#if branding.hasCustomInstitutionLogo}}
-          <img src="{{branding.logoBase64}}" class="inst-logo-mini" alt="" />
           {{/if}}
         </div>
         <div class="topbar-right">{{test.title}}</div>
       </div>
 
-      <div class="eyebrow">YOUR VOYAGE. OUR BEACON.</div>
-      <h1 class="cover-h1">{{branding.coverTitle}}</h1>
+      <div class="eyebrow-pill">YOUR VOYAGE. OUR BEACON.</div>
+      <h1 class="cover-h1">
+        {{branding.coverTitleFirst}}
+        {{#if branding.coverTitleRest}}
+        <span class="accent">{{branding.coverTitleRest}}</span>
+        {{/if}}
+      </h1>
       <p class="page-subtitle">{{branding.coverSubtitle}}</p>
 
-      <div class="cover-illustration">
-        <img src="{{svgs.studentJourney}}" alt="Student Journey" />
+      <div class="cover-hero-box">
+        <svg viewBox="0 0 640 280" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="320" cy="150" r="115" fill="#DCEBFB"/>
+          <rect x="34" y="24" width="128" height="72" rx="14" fill="#FFFFFF"/>
+          <circle cx="98" cy="60" r="7" stroke="#1D6FE8" stroke-width="2.2"/>
+          <ellipse cx="98" cy="60" rx="26" ry="10" transform="rotate(30 98 60)" stroke="#1D6FE8" stroke-width="2"/>
+          <ellipse cx="98" cy="60" rx="26" ry="10" transform="rotate(-30 98 60)" stroke="#1D6FE8" stroke-width="2"/>
+          <rect x="478" y="24" width="128" height="72" rx="14" fill="#FFFFFF"/>
+          <path d="M518 42h48l6 26h-60l6-26z" stroke="#089E7A" stroke-width="2.4" fill="#E6F7F2"/>
+          <path d="M506 72h72" stroke="#089E7A" stroke-width="2.8" stroke-linecap="round"/>
+          <circle cx="200" cy="48" r="6" fill="#F5B841"/>
+          <circle cx="442" cy="70" r="5" fill="#089E7A"/>
+          <path d="M230 42v14M223 49h14M412 36v14M405 43h14" stroke="#1D6FE8" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M72 135l16-10 16 10 14-8" stroke="#93C5FD" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M516 135l16-10 16 10 14-8" stroke="#93C5FD" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <!-- Left Student -->
+          <circle cx="195" cy="112" r="24" fill="#1E293B"/>
+          <circle cx="195" cy="114" r="19" fill="#8D5524"/>
+          <path d="M168 148c0-10 12-16 27-16s27 6 27 16v40h-54v-40z" fill="#089E7A"/>
+          <path d="M174 188l-10 56h16l10-44 10 44h16l-10-56z" fill="#0F294A"/>
+          <rect x="166" y="156" width="24" height="30" rx="3" fill="#FFFFFF" stroke="#CBD5E1"/>
+          <!-- Center Student -->
+          <circle cx="320" cy="96" r="27" fill="#0F172A"/>
+          <circle cx="320" cy="100" r="21" fill="#E0AC69"/>
+          <path d="M290 134c0-12 14-18 30-18s30 6 30 18v48h-60v-48z" fill="#F5B841"/>
+          <path d="M296 182l-12 62h18l12-46 12 46h18l-12-62z" fill="#0F294A"/>
+          <rect x="288" y="150" width="64" height="36" rx="4" fill="#FFFFFF" stroke="#CBD5E1"/>
+          <line x1="320" y1="150" x2="320" y2="186" stroke="#94A3B8" stroke-width="2"/>
+          <!-- Right Student -->
+          <circle cx="445" cy="114" r="23" fill="#0F172A"/>
+          <circle cx="445" cy="116" r="18" fill="#F1C27D"/>
+          <path d="M420 148c0-10 11-16 25-16s25 6 25 16v40h-50v-40z" fill="#1D6FE8"/>
+          <path d="M426 188l-10 56h16l10-44 10 44h16l-10-56z" fill="#0F294A"/>
+          <!-- Plants -->
+          <rect x="66" y="218" width="24" height="26" rx="3" fill="#F59E0B"/>
+          <ellipse cx="72" cy="208" rx="9" ry="13" transform="rotate(-25 72 208)" fill="#089E7A"/>
+          <ellipse cx="84" cy="208" rx="9" ry="13" transform="rotate(25 84 208)" fill="#10B981"/>
+          <rect x="550" y="218" width="24" height="26" rx="3" fill="#F59E0B"/>
+          <ellipse cx="556" cy="208" rx="9" ry="13" transform="rotate(-25 556 208)" fill="#089E7A"/>
+          <ellipse cx="568" cy="208" rx="9" ry="13" transform="rotate(25 568 208)" fill="#10B981"/>
+          <line x1="40" y1="246" x2="600" y2="246" stroke="#CBD5E1" stroke-width="2"/>
+        </svg>
       </div>
 
       <div class="cover-meta-band">
@@ -989,9 +1063,9 @@
       </div>
 
       <div class="page-footer">
-        <span>KYP5 / {{branding.coverTitleUpper}}</span>
+        <span>{{branding.institutionNameUpper}} / {{branding.coverTitleUpper}}</span>
         <span>CONFIDENTIAL</span>
-        <span>01 / 08</span>
+        <span class="page-num">01 / 08</span>
       </div>
     </section>
 
@@ -999,8 +1073,13 @@
     <section class="report-page">
       <div class="page-topbar">
         <div class="brand-lockup">
+          {{#if branding.hasCustomInstitutionLogo}}
+          <img src="{{branding.logoBase64}}" class="inst-logo-mini" alt="{{branding.institutionName}}" />
+          <span class="brand-name">{{branding.institutionName}}</span>
+          {{else}}
           <span class="kyp-mark"></span>
           <span class="brand-name">KYP5</span>
+          {{/if}}
         </div>
         <div class="topbar-right">01 / PROFILE</div>
       </div>
@@ -1061,9 +1140,9 @@
       <p class="disclaimer-box">{{template.disclaimerText}}</p>
 
       <div class="page-footer">
-        <span>KYP5 / {{branding.coverTitleUpper}}</span>
+        <span>{{branding.institutionNameUpper}} / {{branding.coverTitleUpper}}</span>
         <span>CONFIDENTIAL</span>
-        <span>02 / 08</span>
+        <span class="page-num">02 / 08</span>
       </div>
     </section>
 
@@ -1071,8 +1150,13 @@
     <section class="report-page">
       <div class="page-topbar">
         <div class="brand-lockup">
+          {{#if branding.hasCustomInstitutionLogo}}
+          <img src="{{branding.logoBase64}}" class="inst-logo-mini" alt="{{branding.institutionName}}" />
+          <span class="brand-name">{{branding.institutionName}}</span>
+          {{else}}
           <span class="kyp-mark"></span>
           <span class="brand-name">KYP5</span>
+          {{/if}}
         </div>
         <div class="topbar-right">02 / ABOUT</div>
       </div>
@@ -1080,8 +1164,42 @@
       <h1 class="page-h1">Know your potential</h1>
       <p class="page-subtitle">KYP5 is a destination for self-discovery and personal growth.</p>
 
-      <div class="about-illustration">
-        <img src="{{svgs.guidedLearning}}" alt="Guided Learning" />
+      <div class="about-illustration-box">
+        <svg viewBox="0 0 640 240" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="320" cy="120" r="102" fill="#D5ECEA"/>
+          <rect x="34" y="20" width="122" height="68" rx="14" fill="#FFFFFF"/>
+          <rect x="64" y="36" width="62" height="36" rx="4" stroke="#1E3A8A" stroke-width="2" fill="#EFF6FF"/>
+          <line x1="95" y1="36" x2="95" y2="72" stroke="#1E3A8A" stroke-width="2"/>
+          <rect x="484" y="20" width="122" height="68" rx="14" fill="#FFFFFF"/>
+          <path d="M510 66l18-16 14 10 26-24" stroke="#089E7A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="528" cy="50" r="4" fill="#F59E0B"/>
+          <!-- Desk -->
+          <rect x="148" y="138" width="344" height="10" rx="5" fill="#0F294A"/>
+          <rect x="168" y="148" width="8" height="62" fill="#0F294A"/>
+          <rect x="464" y="148" width="8" height="62" fill="#0F294A"/>
+          <!-- Left Student -->
+          <circle cx="242" cy="70" r="20" fill="#0F172A"/>
+          <circle cx="242" cy="74" r="16" fill="#E0AC69"/>
+          <path d="M218 102c0-10 11-15 24-15s24 5 24 15v36h-48v-36z" fill="#1D6FE8"/>
+          <rect x="206" y="128" width="66" height="10" rx="3" fill="#089E7A"/>
+          <rect x="206" y="118" width="66" height="10" rx="3" fill="#F5B841"/>
+          <!-- Right Student -->
+          <circle cx="404" cy="72" r="21" fill="#0F172A"/>
+          <circle cx="404" cy="76" r="16" fill="#8D5524"/>
+          <path d="M380 102c0-10 11-15 24-15s24 5 24 15v36h-48v-36z" fill="#F5B841"/>
+          <path d="M372 104h64l-8 34h-48l-8-34z" fill="#FFFFFF" stroke="#1D6FE8" stroke-width="2.5"/>
+          <circle cx="404" cy="121" r="4" fill="#1D6FE8"/>
+          <!-- Open center book -->
+          <rect x="288" y="106" width="64" height="32" rx="4" fill="#FFFFFF" stroke="#1E3A8A" stroke-width="2"/>
+          <line x1="320" y1="106" x2="320" y2="138" stroke="#1E3A8A" stroke-width="2"/>
+          <!-- Plants -->
+          <rect x="80" y="176" width="22" height="24" rx="3" fill="#F59E0B"/>
+          <ellipse cx="86" cy="166" rx="8" ry="12" transform="rotate(-25 86 166)" fill="#089E7A"/>
+          <ellipse cx="96" cy="166" rx="8" ry="12" transform="rotate(25 96 166)" fill="#10B981"/>
+          <rect x="538" y="176" width="22" height="24" rx="3" fill="#F59E0B"/>
+          <ellipse cx="544" cy="166" rx="8" ry="12" transform="rotate(-25 544 166)" fill="#089E7A"/>
+          <ellipse cx="554" cy="166" rx="8" ry="12" transform="rotate(25 554 166)" fill="#10B981"/>
+        </svg>
       </div>
 
       <p class="body-copy">{{template.aboutUsContent}}</p>
@@ -1089,28 +1207,28 @@
       <div class="section-label">THE FIVE DIMENSIONS OF KYP5</div>
       <div class="dimensions-grid">
         <div class="dimension-card">
-          <img src="{{svgs.spark}}" class="dimension-icon" alt="Power" />
+          <svg class="dimension-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></svg>
           <div class="dimension-title">Power</div>
         </div>
         <div class="dimension-card">
-          <img src="{{svgs.compass}}" class="dimension-icon" alt="Potential" />
+          <svg class="dimension-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="15 9 13 13 9 15 11 11 15 9"/></svg>
           <div class="dimension-title">Potential</div>
         </div>
         <div class="dimension-card">
-          <img src="{{svgs.person}}" class="dimension-icon" alt="Personality" />
+          <svg class="dimension-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
           <div class="dimension-title">Personality</div>
         </div>
         <div class="dimension-card">
-          <img src="{{svgs.flag}}" class="dimension-icon" alt="Purpose" />
+          <svg class="dimension-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V5a2 2 0 0 1 2-2h9l-1.5 4L16 11H5"/></svg>
           <div class="dimension-title">Purpose</div>
         </div>
         <div class="dimension-card">
-          <img src="{{svgs.book}}" class="dimension-icon" alt="Path" />
+          <svg class="dimension-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6s3-2 10 0c7-2 10 0 10 0v13s-3-2-10 0c-7-2-10 0-10 0z"/><line x1="12" y1="6" x2="12" y2="19"/></svg>
           <div class="dimension-title">Path</div>
         </div>
       </div>
 
-      <div class="sage-callout">
+      <div class="sky-callout">
         <h3>A holistic, individual approach</h3>
         <p>
           KYP5 describes its approach as tailored to individual needs, combining assessment methods and personalized strategies to help people understand their core attributes and build a path forward.
@@ -1118,9 +1236,9 @@
       </div>
 
       <div class="page-footer">
-        <span>KYP5 / {{branding.coverTitleUpper}}</span>
+        <span>{{branding.institutionNameUpper}} / {{branding.coverTitleUpper}}</span>
         <span>CONFIDENTIAL</span>
-        <span>03 / 08</span>
+        <span class="page-num">03 / 08</span>
       </div>
     </section>
 
@@ -1128,8 +1246,13 @@
     <section class="report-page">
       <div class="page-topbar">
         <div class="brand-lockup">
+          {{#if branding.hasCustomInstitutionLogo}}
+          <img src="{{branding.logoBase64}}" class="inst-logo-mini" alt="{{branding.institutionName}}" />
+          <span class="brand-name">{{branding.institutionName}}</span>
+          {{else}}
           <span class="kyp-mark"></span>
           <span class="brand-name">KYP5</span>
+          {{/if}}
         </div>
         <div class="topbar-right">03 / ASSESSMENT</div>
       </div>
@@ -1140,9 +1263,9 @@
       <div class="quote-banner">
         <div class="quote-text">
           <span class="quote-mark">“</span>
-          To find a career to which you are adapted by nature, and then to work hard at it, is about as near to a formula for success and happiness as the world provides...
+          <span>To find a career to which you are adapted by nature, and then to work hard at it, is about as near to a formula for success and happiness as the world provides...</span>
         </div>
-        <div class="quote-author">Attributed to Mark Sullivan</div>
+        <div class="quote-author">Attributed to Mark Sullivan in the original report</div>
       </div>
 
       <p class="body-copy">{{template.importanceContent}}</p>
@@ -1182,15 +1305,15 @@
       <div class="section-label">INTRINSIC FACTORS</div>
       <div class="intrinsic-diagram">
         <div class="intrinsic-cards">
-          <div class="intrinsic-box gold">
+          <div class="intrinsic-box amber">
             <h4>Interest</h4>
             <p>What engages you</p>
           </div>
-          <div class="intrinsic-box sage">
+          <div class="intrinsic-box sky">
             <h4>Passion</h4>
             <p>What motivates you</p>
           </div>
-          <div class="intrinsic-box sage">
+          <div class="intrinsic-box sky">
             <h4>Aptitude</h4>
             <p>What you do well</p>
           </div>
@@ -1205,9 +1328,9 @@
       </div>
 
       <div class="page-footer">
-        <span>KYP5 / {{branding.coverTitleUpper}}</span>
+        <span>{{branding.institutionNameUpper}} / {{branding.coverTitleUpper}}</span>
         <span>CONFIDENTIAL</span>
-        <span>04 / 08</span>
+        <span class="page-num">04 / 08</span>
       </div>
     </section>
 
@@ -1215,8 +1338,13 @@
     <section class="report-page">
       <div class="page-topbar">
         <div class="brand-lockup">
+          {{#if branding.hasCustomInstitutionLogo}}
+          <img src="{{branding.logoBase64}}" class="inst-logo-mini" alt="{{branding.institutionName}}" />
+          <span class="brand-name">{{branding.institutionName}}</span>
+          {{else}}
           <span class="kyp-mark"></span>
           <span class="brand-name">KYP5</span>
+          {{/if}}
         </div>
         <div class="topbar-right">04 / APPROACH</div>
       </div>
@@ -1225,7 +1353,7 @@
       <p class="page-subtitle">The assessment emphasizes intrinsic motivation and individual strengths.</p>
 
       <div class="approach-callout">
-        <img src="{{svgs.spark}}" alt="Intrinsic motivation" />
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1D6FE8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0; margin-top:2px;"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></svg>
         <div>
           <h3>Intrinsic motivation</h3>
           <p>
@@ -1235,10 +1363,10 @@
       </div>
 
       <p class="body-copy">
-        Learners who are intrinsically motivated engage more willingly with classroom tasks, process information meaningfully, and pursue their chosen areas with greater focus and resilience.
+        Learners who are intrinsically motivated may engage more willingly with classroom tasks, process information meaningfully and pursue their chosen areas with greater interest.
       </p>
 
-      <div class="section-label">FRAMEWORKS CITED IN THE ASSESSMENT</div>
+      <div class="section-label">FRAMEWORKS CITED IN THE ORIGINAL ASSESSMENT</div>
       <div class="frameworks-list">
         <div class="framework-row">
           <div class="circle-num">01</div>
@@ -1271,13 +1399,13 @@
       </div>
 
       <p class="muted-footnote">
-        KYP5 Aptitude Profiling tests are designed by psychologists, educators, human resource professionals, career counselors and thinkers to support structured career exploration.
+        KYP5 Aptitude Profiling (IAP) tests were designed by psychologists, educators, human resource professionals, career counselors and thinkers to support structured career exploration.
       </p>
 
       <div class="page-footer">
-        <span>KYP5 / {{branding.coverTitleUpper}}</span>
+        <span>{{branding.institutionNameUpper}} / {{branding.coverTitleUpper}}</span>
         <span>CONFIDENTIAL</span>
-        <span>05 / 08</span>
+        <span class="page-num">05 / 08</span>
       </div>
     </section>
 
@@ -1285,8 +1413,13 @@
     <section class="report-page">
       <div class="page-topbar">
         <div class="brand-lockup">
+          {{#if branding.hasCustomInstitutionLogo}}
+          <img src="{{branding.logoBase64}}" class="inst-logo-mini" alt="{{branding.institutionName}}" />
+          <span class="brand-name">{{branding.institutionName}}</span>
+          {{else}}
           <span class="kyp-mark"></span>
           <span class="brand-name">KYP5</span>
+          {{/if}}
         </div>
         <div class="topbar-right">05 / CAREER DOMAINS</div>
       </div>
@@ -1321,13 +1454,13 @@
       </div>
 
       <p class="muted-footnote">
-        <strong>{{primaryCluster.title}}</strong> is the recommended cluster for your profile; other clusters are included for context.
+        <strong>{{primaryCluster.title}}</strong> is the recommended cluster for this assessment; other clusters are included for context.
       </p>
 
       <div class="page-footer">
-        <span>KYP5 / {{branding.coverTitleUpper}}</span>
+        <span>{{branding.institutionNameUpper}} / {{branding.coverTitleUpper}}</span>
         <span>CONFIDENTIAL</span>
-        <span>06 / 08</span>
+        <span class="page-num">06 / 08</span>
       </div>
     </section>
 
@@ -1335,8 +1468,13 @@
     <section class="report-page">
       <div class="page-topbar">
         <div class="brand-lockup">
+          {{#if branding.hasCustomInstitutionLogo}}
+          <img src="{{branding.logoBase64}}" class="inst-logo-mini" alt="{{branding.institutionName}}" />
+          <span class="brand-name">{{branding.institutionName}}</span>
+          {{else}}
           <span class="kyp-mark"></span>
           <span class="brand-name">KYP5</span>
+          {{/if}}
         </div>
         <div class="topbar-right">06 / RESULTS</div>
       </div>
@@ -1344,28 +1482,29 @@
       <h1 class="page-h1">Your stream profile</h1>
       <p class="page-subtitle">Subject and stream choice with the aid of the aptitude assessment.</p>
 
-      <div class="result-hero">
-        <div>
-          <div class="result-hero-pct">{{primaryGroup.percentageFormatted}}%</div>
-          <div class="result-hero-group">{{primaryGroup.name}}</div>
+      <div class="results-card">
+        <div class="donut-wrap">
+          <canvas id="streamDonutChart" width="210" height="210"></canvas>
+          <div class="donut-center">
+            <div class="donut-pct">{{primaryGroup.percentageFormatted}}%</div>
+            <div class="donut-label">{{primaryGroup.name}}</div>
+          </div>
         </div>
-        <div class="result-hero-desc">
-          Largest share of the assessed stream distribution.
-        </div>
-      </div>
 
-      <div class="bars-list">
-        {{#each rankedGroupsFormatted}}
         <div>
-          <div class="bar-row-head">
-            <span class="bar-row-name">{{this.name}}</span>
-            <span class="bar-row-pct">{{this.percentageLabel}}</span>
-          </div>
-          <div class="bar-track">
-            <div class="bar-fill" style="width: {{this.barWidth}}%; background-color: {{this.barColor}};"></div>
+          <div class="section-label" style="margin-bottom: 6px;">RELATIVE DISTRIBUTION</div>
+          <div class="dist-list">
+            {{#each rankedGroupsFormatted}}
+            <div class="dist-row">
+              <div class="dist-left">
+                <span class="dist-dot" style="background-color: {{this.dotColor}};"></span>
+                <span>{{this.name}}</span>
+              </div>
+              <span class="dist-pct">{{this.percentageLabel}}</span>
+            </div>
+            {{/each}}
           </div>
         </div>
-        {{/each}}
       </div>
 
       <div class="recommended-cluster-banner">
@@ -1382,9 +1521,9 @@
       {{/if}}
 
       <div class="page-footer">
-        <span>KYP5 / {{branding.coverTitleUpper}}</span>
+        <span>{{branding.institutionNameUpper}} / {{branding.coverTitleUpper}}</span>
         <span>CONFIDENTIAL</span>
-        <span>07 / 08</span>
+        <span class="page-num">07 / 08</span>
       </div>
     </section>
 
@@ -1392,8 +1531,13 @@
     <section class="report-page">
       <div class="page-topbar">
         <div class="brand-lockup">
+          {{#if branding.hasCustomInstitutionLogo}}
+          <img src="{{branding.logoBase64}}" class="inst-logo-mini" alt="{{branding.institutionName}}" />
+          <span class="brand-name">{{branding.institutionName}}</span>
+          {{else}}
           <span class="kyp-mark"></span>
           <span class="brand-name">KYP5</span>
+          {{/if}}
         </div>
         <div class="topbar-right">07 / RECOMMENDATION</div>
       </div>
@@ -1414,7 +1558,7 @@
         </div>
       </div>
 
-      <p class="body-copy" style="margin-bottom: 14px;">
+      <p class="body-copy" style="margin-bottom: 16px;">
         Dear {{student.name}}, thank you for taking the {{test.title}}. This result is intended to help you explore subject choices for your remaining school years and prepare for further education.
       </p>
 
@@ -1446,7 +1590,7 @@
       </div>
 
       <div class="section-label">RECOMMENDED NEXT STEPS</div>
-      <p class="body-copy" style="margin-bottom: 10px;">
+      <p class="body-copy" style="margin-bottom: 12px;">
         {{template.recommendationIntro}}
         {{#if template.recommendedTest}}
           Suggested follow-up: <strong>{{template.recommendedTest}}</strong>.
@@ -1455,7 +1599,7 @@
 
       <div class="counselor-cta">
         <div>
-          <h4>Speak with a KYP5 counselor</h4>
+          <h4>Speak with a {{branding.institutionName}} counselor</h4>
           <p>
             {{branding.phone1}} &nbsp;|&nbsp; {{branding.phone2}}<br />
             {{branding.email}}
@@ -1465,10 +1609,43 @@
       </div>
 
       <div class="page-footer">
-        <span>KYP5 / {{branding.coverTitleUpper}}</span>
+        <span>{{branding.institutionNameUpper}} / {{branding.coverTitleUpper}}</span>
         <span>CONFIDENTIAL</span>
-        <span>08 / 08</span>
+        <span class="page-num">08 / 08</span>
       </div>
     </section>
+
+    <script>{{{chartJsScript}}}</script>
+    <script>
+      (function () {
+        var canvas = document.getElementById("streamDonutChart");
+        if (!canvas || typeof Chart === "undefined") return;
+        var ctx = canvas.getContext("2d");
+        new Chart(ctx, {
+          type: "doughnut",
+          data: {
+            labels: {{{donutLabelsJson}}},
+            datasets: [
+              {
+                data: {{{donutDataJson}}},
+                backgroundColor: {{{donutColorsJson}}},
+                borderWidth: 0,
+                hoverOffset: 0
+              }
+            ]
+          },
+          options: {
+            responsive: false,
+            animation: false,
+            cutout: "68%",
+            plugins: {
+              legend: { display: false },
+              tooltip: { enabled: false },
+              datalabels: { display: false }
+            }
+          }
+        });
+      })();
+    </script>
   </body>
 </html>

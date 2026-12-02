@@ -2,6 +2,10 @@ import fs from "fs/promises";
 import path from "path";
 import Handlebars from "handlebars";
 import puppeteer from "puppeteer";
+import {
+  calculateAssessmentResult,
+  saveAssessmentResult,
+} from "../assessment/assessmentEngine.js";
 
 type Browser = Awaited<ReturnType<typeof puppeteer.launch>>;
 
@@ -275,6 +279,7 @@ export async function generateAssessmentReport(
       },
       assessmentResult: true,
       assessmentVersion: true,
+      userAnswers: true,
     },
   });
 
@@ -328,7 +333,44 @@ export async function generateAssessmentReport(
       Object.entries(versionTemplate).filter(([, v]) => v !== null && v !== undefined && v !== "")
     ),
   };
-  const result = attempt.assessmentResult;
+  let result = attempt.assessmentResult;
+
+  // Auto-recalculate if snapshot was empty/all-zero despite answered questions
+  const existingRanked = Array.isArray(result.rankedGroups) ? result.rankedGroups : [];
+  const existingRawValues = Object.values((result.rawScores as Record<string, any>) || {});
+  const allRawZero =
+    existingRawValues.length === 0 ||
+    existingRawValues.every((v) => Number(v || 0) === 0);
+  const hasAnswered = (attempt.userAnswers || []).some(
+    (a: any) => Boolean(a.selectedOptionId) || a.isAnswered,
+  );
+
+  if ((existingRanked.length === 0 || allRawZero) && hasAnswered) {
+    try {
+      const freshAttempt = await prismaClient.testAttempt.findUnique({
+        where: { id: attemptId },
+        include: {
+          test: {
+            include: {
+              questions: {
+                where: { isDeleted: false },
+                include: { options: true },
+              },
+            },
+          },
+          assessmentVersion: true,
+          userAnswers: true,
+        },
+      });
+      if (freshAttempt) {
+        const recalculated = await calculateAssessmentResult(prismaClient, freshAttempt);
+        const saved = await saveAssessmentResult(prismaClient, attemptId, recalculated);
+        result = saved;
+      }
+    } catch (recalcErr) {
+      console.warn("[Report Generator] Auto-recalculation skipped:", recalcErr);
+    }
+  }
 
   // Query active groups to override colors with live colors
   const activeGroups = await prismaClient.assessmentGroup.findMany({
@@ -371,16 +413,29 @@ export async function generateAssessmentReport(
     }
   }
 
-  const coverTitleText = template.coverTitle || testInfo.title || "Stream Identifier";
+  const rawCoverTitle = String(template.coverTitle || testInfo.title || "Stream Identifier").trim();
+  const isAllUpperTitle = rawCoverTitle === rawCoverTitle.toUpperCase() && /[A-Z]/.test(rawCoverTitle);
+  const coverTitleText = isAllUpperTitle
+    ? rawCoverTitle
+        .toLowerCase()
+        .replace(/\b\w/g, (ch) => ch.toUpperCase())
+    : rawCoverTitle;
+  const coverTitleParts = coverTitleText.split(/\s+/);
+  const coverTitleFirst = coverTitleParts[0] || "Stream";
+  const coverTitleRest = coverTitleParts.slice(1).join(" ");
+  const institutionDisplayName = (institution && institution.name) || "KYP5";
   const branding = {
     logoUrl: resolvedLogoUrl,
     logoBase64: resolvedLogoUrl,
     hasCustomInstitutionLogo: Boolean(institution && institution.logoUrl),
-    institutionName: (institution && institution.name) || "KYP5",
+    institutionName: institutionDisplayName,
+    institutionNameUpper: String(institutionDisplayName).toUpperCase(),
     phone1: (institution && institution.phone1) || brandingConfig.phone1 || "+91 85688 05400",
     phone2: (institution && institution.phone2) || brandingConfig.phone2 || "+91 98788 53633",
     email: (institution && institution.email) || brandingConfig.email || "info@kyp5.com",
     coverTitle: coverTitleText,
+    coverTitleFirst,
+    coverTitleRest,
     coverTitleUpper: String(coverTitleText).toUpperCase(),
     coverSubtitle: template.coverSubtitle,
     page7Heading: template.page7Heading,
@@ -624,23 +679,36 @@ export async function generateAssessmentReport(
     });
   }
 
-  // Build Heritage stream distribution bars & zero-score footnote dynamically
-  const barPalette = ["#39765D", "#B68D40", "#5F8D7B", "#8FA89B", "#6D7B74"];
+  // Build stream distribution bars, donut slices & zero-score footnote dynamically
+  const barPalette = ["#1D6FE8", "#089E7A", "#6366F1", "#F59E0B", "#0EA5E9"];
   const rankedGroupsFormatted = (rankedGroups.length > 0 ? rankedGroups : groupsToProcess).map(
     (rg: any, idx: number) => {
       const pct = Number(rg.percentage ?? 0);
       const isZero = pct <= 0.01;
+      const sliceColor = isZero ? "#CBD5E1" : barPalette[idx % barPalette.length];
       return {
         name: rg.name,
         percentage: pct,
         percentageFormatted: isZero ? "0" : pct.toFixed(1),
         percentageLabel: isZero ? "0%*" : `${pct.toFixed(1)}%`,
         barWidth: isZero ? 0 : Math.max(4, Math.min(100, pct)),
-        barColor: barPalette[idx % barPalette.length],
+        barColor: sliceColor,
+        dotColor: sliceColor,
         isZero,
         isFirst: idx === 0,
       };
     }
+  );
+
+  const nonZeroSlices = rankedGroupsFormatted.filter((g: any) => !g.isZero);
+  const donutLabelsJson = JSON.stringify(
+    nonZeroSlices.length > 0 ? nonZeroSlices.map((g: any) => g.name) : ["No Data"]
+  );
+  const donutDataJson = JSON.stringify(
+    nonZeroSlices.length > 0 ? nonZeroSlices.map((g: any) => Number(g.percentage.toFixed(2))) : [100]
+  );
+  const donutColorsJson = JSON.stringify(
+    nonZeroSlices.length > 0 ? nonZeroSlices.map((g: any) => g.barColor) : ["#E2E8F0"]
   );
 
   const primaryGroupFormatted = rankedGroupsFormatted[0] || {
@@ -732,6 +800,9 @@ export async function generateAssessmentReport(
     chartLabels,
     chartData,
     chartColors,
+    donutLabelsJson,
+    donutDataJson,
+    donutColorsJson,
     clusters,
     chartJsScript,
     chartDataLabelsScript,

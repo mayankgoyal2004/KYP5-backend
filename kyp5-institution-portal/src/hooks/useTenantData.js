@@ -436,6 +436,18 @@ export function useUpdateTenantTestPasscodeMutation() {
   });
 }
 
+// 29b. Fetch Full Attempt Evaluation Details (Answer Sheet & Performance Stats)
+export function useTenantAttemptDetailQuery(attemptId) {
+  return useQuery({
+    queryKey: ["tenant-attempt-detail", attemptId],
+    queryFn: async () => {
+      const res = await api.get(`/institution/attempts/${attemptId}`);
+      return res.data;
+    },
+    enabled: Boolean(attemptId),
+  });
+}
+
 // 29b. Dynamic Student Quota Top-Up Packs Query
 export function useQuotaTopUpPacksQuery() {
   return useQuery({

@@ -155,6 +155,9 @@ export async function ensureAssessmentVersion(prismaClient: any, testId: string)
   ]);
 
   const version = (latest?.version || 0) + 1;
+  const groups = (test?.assessmentGroupMappings || [])
+    .map((m: any) => m.group)
+    .filter(Boolean);
   return prismaClient.assessmentVersion.create({
     data: {
       testId,
@@ -165,6 +168,7 @@ export async function ensureAssessmentVersion(prismaClient: any, testId: string)
         assessmentType: test?.assessmentType,
         questionsToDisplay: test?.questionsToDisplay ?? null,
         groupMappings: test?.assessmentGroupMappings || [],
+        groups,
         questions: test?.questions || [],
         capturedAt: new Date().toISOString(),
       },
@@ -196,6 +200,52 @@ export async function calculateAssessmentResult(prismaClient: any, attempt: any)
     subGroups = config.subGroups || [];
     recommendationRules = config.recommendationRules || [];
     groupContents = config.groupContents || [];
+
+    // Derive groups from groupMappings if snapshot omitted config.groups
+    if (groups.length === 0 && groupMappings.length > 0) {
+      groups = groupMappings.map((m: any) => m.group).filter(Boolean);
+    }
+
+    // Hydrate from live DB if snapshot has missing questions/groups or empty option scores
+    const snapshotQuestionIds = new Set(questions.map((q: any) => q.id));
+    const hasMissingAnsweredQuestion = (attempt.userAnswers || []).some(
+      (a: any) => a.questionId && !snapshotQuestionIds.has(a.questionId),
+    );
+    const hasAnySnapshotScores = questions.some((q: any) =>
+      (q.options || []).some((o: any) => (o.assessmentScores || []).length > 0),
+    );
+
+    if (groups.length === 0 || hasMissingAnsweredQuestion || !hasAnySnapshotScores) {
+      const liveGroupMappings = await prismaClient.assessmentGroupMapping.findMany({
+        where: { testId: attempt.testId, isActive: true },
+        include: { group: true },
+        orderBy: { order: "asc" },
+      });
+      if (liveGroupMappings.length > 0) {
+        groupMappings = liveGroupMappings;
+        groups = liveGroupMappings.map((m: any) => m.group).filter(Boolean);
+      }
+
+      if (hasMissingAnsweredQuestion || !hasAnySnapshotScores) {
+        const liveQuestions = await prismaClient.question.findMany({
+          where: { testId: attempt.testId, isDeleted: false },
+          orderBy: { order: "asc" },
+          include: {
+            options: {
+              orderBy: { order: "asc" },
+              include: {
+                assessmentScores: {
+                  include: { group: true, subGroup: true },
+                },
+              },
+            },
+          },
+        });
+        if (liveQuestions.length > 0) {
+          questions = liveQuestions;
+        }
+      }
+    }
   } else {
     // FALLBACK: Query from live database tables (backward compatibility / legacy attempts)
     questions = attempt.test.questions;

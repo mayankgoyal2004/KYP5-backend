@@ -21,6 +21,7 @@ import {
   updateTenantStaff,
   deleteTenantStaff,
   toggleTenantStaffStatus,
+  getTenantAttemptDetail,
 } from "../../controllers/institutionPortal.controller.js";
 import {
   createInstitutionCheckout,
@@ -79,6 +80,7 @@ router.delete("/students/:studentId", deleteTenantStudent);
 router.patch("/students/:studentId/status", toggleTenantStudentStatus);
 router.get("/students/:studentId/report", getTenantStudentReport);
 router.post("/students/import", importTenantStudents);
+router.get("/attempts/:attemptId", getTenantAttemptDetail);
 
 // 3. Staff & Counselor Management
 router.get("/staff", getTenantStaff);
