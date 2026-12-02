@@ -679,11 +679,28 @@ export async function generateAssessmentReport(
     });
   }
 
-  // Build stream distribution bars, donut slices & zero-score footnote dynamically
+  // Build relative stream distribution (normalised to 100% across groups) for donut & legend
   const barPalette = ["#1D6FE8", "#089E7A", "#6366F1", "#F59E0B", "#0EA5E9"];
-  const rankedGroupsFormatted = (rankedGroups.length > 0 ? rankedGroups : groupsToProcess).map(
+  const sourceGroups = rankedGroups.length > 0 ? rankedGroups : groupsToProcess;
+  const totalPctSum = sourceGroups.reduce(
+    (sum: number, rg: any) => sum + Math.max(0, Number(rg.percentage ?? 0)),
+    0,
+  );
+  const totalRawSum = sourceGroups.reduce(
+    (sum: number, rg: any) => sum + Math.max(0, Number(rg.rawScore ?? 0)),
+    0,
+  );
+
+  const rankedGroupsFormatted = sourceGroups.map(
     (rg: any, idx: number) => {
-      const pct = Number(rg.percentage ?? 0);
+      const rawPct = Math.max(0, Number(rg.percentage ?? 0));
+      const rawVal = Math.max(0, Number(rg.rawScore ?? 0));
+      const pct =
+        totalPctSum > 0
+          ? (rawPct / totalPctSum) * 100
+          : totalRawSum > 0
+            ? (rawVal / totalRawSum) * 100
+            : 0;
       const isZero = pct <= 0.01;
       const sliceColor = isZero ? "#CBD5E1" : barPalette[idx % barPalette.length];
       return {

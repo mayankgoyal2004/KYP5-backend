@@ -73,7 +73,7 @@ export default function TenantLogin() {
   return (
     <div className="min-h-screen w-full flex bg-background font-sans text-foreground">
       {/* ─── LEFT PANEL: Branding & Platform Stats ─── */}
-      <div className="hidden lg:flex w-1/2 bg-sidebar text-sidebar-foreground flex-col justify-between p-12 relative overflow-hidden">
+      <div className="hidden lg:flex w-1/2 bg-gradient-to-br from-[#0F294A] via-[#123D79] to-[#1D4ED8] text-white flex-col justify-between p-12 relative overflow-hidden">
         {/* Background decorative glows */}
         <div className="absolute inset-0 bg-primary/10 mix-blend-overlay" />
         <div className="absolute -top-24 -left-24 w-96 h-96 bg-primary/20 rounded-full blur-3xl" />
@@ -118,7 +118,7 @@ export default function TenantLogin() {
               Empower Your Institution with Data-Driven Career Guidance.
             </h1>
 
-            <p className="text-base text-sidebar-foreground/75 leading-relaxed font-normal">
+            <p className="text-base text-blue-100/85 leading-relaxed font-normal">
               Access student assessment rosters, launch batch testing campaigns,
               record counseling recommendations, and manage seat quotas in one
               unified workspace.
@@ -126,15 +126,15 @@ export default function TenantLogin() {
 
             {/* Stat Badges Grid */}
             <div className="mt-8 grid grid-cols-2 gap-4">
-              <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-5 border border-white/10 text-center">
+              <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-5 border border-white/15 text-center">
                 <div className="text-3xl font-extrabold text-white">500+</div>
-                <div className="text-xs text-sidebar-foreground/70 mt-1 font-medium">
+                <div className="text-xs text-blue-100/80 mt-1 font-medium">
                   Partner Schools
                 </div>
               </div>
-              <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-5 border border-white/10 text-center">
+              <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-5 border border-white/15 text-center">
                 <div className="text-3xl font-extrabold text-white">250K+</div>
-                <div className="text-xs text-sidebar-foreground/70 mt-1 font-medium">
+                <div className="text-xs text-blue-100/80 mt-1 font-medium">
                   Students Assessed
                 </div>
               </div>
@@ -143,7 +143,7 @@ export default function TenantLogin() {
         </div>
 
         {/* Footer */}
-        <div className="relative z-10 text-xs text-sidebar-foreground/50 border-t border-white/10 pt-4 flex justify-between">
+        <div className="relative z-10 text-xs text-blue-100/70 border-t border-white/15 pt-4 flex justify-between">
           <span>
             © {new Date().getFullYear()}{" "}
             {settings.brand_footer_text || settings.org_name || "KYP-5 Assessments"}
@@ -312,7 +312,7 @@ export default function TenantLogin() {
           </form>
 
           {/* Quick Demo Credentials */}
-          <div className="pt-2 text-center">
+          {/* <div className="pt-2 text-center">
             <button
               type="button"
               onClick={fillDemoAdmin}
@@ -321,7 +321,7 @@ export default function TenantLogin() {
               <KeyRound className="h-3.5 w-3.5" />
               <span>Auto-fill Demo Admin Credentials</span>
             </button>
-          </div>
+          </div> */}
 
           {/* Direct Support Section */}
           <div className="pt-4 border-t border-slate-100 dark:border-slate-800 text-center">

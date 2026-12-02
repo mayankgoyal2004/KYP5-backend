@@ -88,9 +88,15 @@ router.post("/login", async (req: Request, res: Response, next: NextFunction): P
       );
     }
 
-    if (activeInstitution && !activeInstitution.isActive) {
+    if (activeInstitution && (!activeInstitution.isActive || activeInstitution.isDeleted)) {
       throw ApiError.forbidden(
         "Your institution workspace has been deactivated. Please contact the platform administrator."
+      );
+    }
+
+    if (activeInstitution?.subscription?.status === "SUSPENDED") {
+      throw ApiError.forbidden(
+        "Your institution account has been suspended. Please contact the platform administrator."
       );
     }
 
@@ -123,6 +129,18 @@ router.post("/login", async (req: Request, res: Response, next: NextFunction): P
         lastLoginIp: meta.ipAddress || undefined,
       },
     });
+
+    if (activeInstitution && (!activeInstitution.isActive || activeInstitution.isDeleted)) {
+      throw ApiError.forbidden(
+        "Your institution workspace has been deactivated. Please contact the platform administrator."
+      );
+    }
+
+    if (activeInstitution?.subscription?.status === "SUSPENDED") {
+      throw ApiError.forbidden(
+        "Your institution account has been suspended. Please contact the platform administrator."
+      );
+    }
 
     const tenantRole = activeMembership?.role || user.role.name || "INSTITUTION_ADMIN";
 
@@ -236,6 +254,18 @@ router.get("/me", authenticate, async (req: Request, res: Response, next: NextFu
           },
         },
       });
+    }
+
+    if (activeInstitution && (!activeInstitution.isActive || activeInstitution.isDeleted)) {
+      throw ApiError.forbidden(
+        "Your institution workspace has been deactivated. Please contact the platform administrator."
+      );
+    }
+
+    if (activeInstitution?.subscription?.status === "SUSPENDED") {
+      throw ApiError.forbidden(
+        "Your institution account has been suspended. Please contact the platform administrator."
+      );
     }
 
     const tenantRole = activeMembership?.role || user.role.name || "INSTITUTION_ADMIN";

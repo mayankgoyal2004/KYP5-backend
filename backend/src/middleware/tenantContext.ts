@@ -47,21 +47,34 @@ export const resolveTenantContext = async (
         status: "ACTIVE",
       },
       include: {
-        institution: true,
+        institution: {
+          include: {
+            subscription: {
+              select: { status: true },
+            },
+          },
+        },
       },
     });
 
-    if (!membership) {
-      // Fallback: Check if user.institutionId exists for backward compatibility
-      if (req.user?.institutionId) {
-        req.tenant = {
-          institutionId: req.user.institutionId,
-          role: "INSTITUTION_ADMIN",
-          membershipId: "legacy_user_link",
-        };
-        return next();
-      }
+    let resolvedInstitutionId: string | undefined = membership?.institutionId;
+    let resolvedInstitution: any = membership?.institution || null;
+    const resolvedRole = membership?.role || "INSTITUTION_ADMIN";
+    const resolvedMembershipId = membership?.id || "legacy_user_link";
 
+    if (!resolvedInstitutionId && req.user?.institutionId) {
+      resolvedInstitutionId = String(req.user.institutionId);
+      resolvedInstitution = await prisma.institution.findUnique({
+        where: { id: resolvedInstitutionId },
+        include: {
+          subscription: {
+            select: { status: true },
+          },
+        },
+      });
+    }
+
+    if (!resolvedInstitutionId || !resolvedInstitution) {
       res.status(403).json({
         success: false,
         message: "Access Denied: You do not belong to an active Institution tenant workspace",
@@ -69,11 +82,29 @@ export const resolveTenantContext = async (
       return;
     }
 
+    if (!resolvedInstitution.isActive) {
+      res.status(403).json({
+        success: false,
+        code: "ACCOUNT_DEACTIVATED",
+        message: "Your institution workspace has been deactivated. Please contact the platform administrator.",
+      });
+      return;
+    }
+
+    if (resolvedInstitution.subscription?.status === "SUSPENDED") {
+      res.status(403).json({
+        success: false,
+        code: "ACCOUNT_SUSPENDED",
+        message: "Your institution account has been suspended. Please contact the platform administrator.",
+      });
+      return;
+    }
+
     // Populate req.tenant
     req.tenant = {
-      institutionId: membership.institutionId,
-      role: membership.role,
-      membershipId: membership.id,
+      institutionId: resolvedInstitutionId,
+      role: resolvedRole,
+      membershipId: resolvedMembershipId,
     };
 
     next();

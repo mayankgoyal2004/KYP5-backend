@@ -21,18 +21,23 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response Interceptor: Handle 401 Unauthorized
+// Response Interceptor: Handle 401 Unauthorized & 403 Suspended/Deactivated
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     const isLoginRequest = error.config?.url?.includes("/auth/login");
-    if (error.response?.status === 401 && !isLoginRequest) {
-      console.warn("401 Unauthorized — clearing tenant token");
+    const errCode = error.response?.data?.code;
+    const isAccountBlocked =
+      error.response?.status === 403 &&
+      (errCode === "ACCOUNT_SUSPENDED" || errCode === "ACCOUNT_DEACTIVATED");
+
+    if ((error.response?.status === 401 || isAccountBlocked) && !isLoginRequest) {
+      console.warn("Session revoked or account suspended — clearing tenant token");
       localStorage.removeItem("tenantToken");
       localStorage.removeItem("tenantUser");
       localStorage.removeItem("tenantInstitution");
       if (window.location.pathname !== "/login") {
-        window.location.href = "/login";
+        window.location.href = isAccountBlocked ? "/login?suspended=1" : "/login";
       }
     }
     return Promise.reject(error);

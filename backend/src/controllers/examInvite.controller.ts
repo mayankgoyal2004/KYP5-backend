@@ -277,6 +277,24 @@ export const startInviteExamAttempt = catchAsync(async (req: Request, res: Respo
     throw ApiError.notFound("Test is unavailable or has expired.");
   }
 
+  if (targetInstitutionId) {
+    const instStatus = await prisma.institution.findUnique({
+      where: { id: targetInstitutionId },
+      select: {
+        isActive: true,
+        subscription: { select: { status: true } },
+      },
+    });
+    if (!instStatus || !instStatus.isActive) {
+      throw ApiError.forbidden("This institution workspace has been deactivated.");
+    }
+    if (instStatus.subscription?.status === "SUSPENDED") {
+      throw ApiError.forbidden(
+        "This institution's account is currently suspended. Please contact your institution administrator."
+      );
+    }
+  }
+
   // ── LINK EXPIRY & ANTI-FRAUD VERIFICATION ───────────────────────────
   const isExpired = Boolean(linkExpiresAt && new Date(linkExpiresAt) < new Date());
   if (isExpired) {
