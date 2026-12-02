@@ -106,15 +106,15 @@
   --chart-4: 0 84% 60%; /* Error Red */
   --chart-5: 262 83% 58%; /* Purple */
 
-  /* Sidebar - Steel Blue Background */
-  --sidebar: 208 76% 31%; /* #13538A */
-  --sidebar-foreground: 210 40% 98%;
-  --sidebar-primary: 217 91% 60%;
+  /* Sidebar - Crisp Light Background with Blue Active Pill */
+  --sidebar: 0 0% 100%;
+  --sidebar-foreground: 222 47% 11%;
+  --sidebar-primary: 217 91% 53%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 208 76% 25%;
-  --sidebar-accent-foreground: 210 40% 98%;
-  --sidebar-border: 265 62% 41%; /* #5D28A8 */
-  --sidebar-ring: 217 91% 60%;
+  --sidebar-accent: 210 40% 96%;
+  --sidebar-accent-foreground: 222 47% 11%;
+  --sidebar-border: 214 32% 91%;
+  --sidebar-ring: 217 91% 53%;
 }
 
 /* DARK MODE - Deep Navy, Tech-Forward */
@@ -268,10 +268,10 @@
   }
 }
 
-/* Custom styled thin scrollbar for dark sidebars */
+/* Custom styled thin scrollbar for sidebars */
 .sidebar-scroll {
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+  scrollbar-color: rgba(15, 23, 42, 0.16) transparent;
 }
 
 .sidebar-scroll::-webkit-scrollbar {
@@ -283,10 +283,18 @@
 }
 
 .sidebar-scroll::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(15, 23, 42, 0.16);
   border-radius: 9999px;
 }
 
 .sidebar-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.3);
+  background: rgba(15, 23, 42, 0.3);
+}
+
+.dark .sidebar-scroll {
+  scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+}
+
+.dark .sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
 }

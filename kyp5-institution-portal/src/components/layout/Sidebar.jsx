@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useLayoutEffect, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { cn, getImageUrl } from "../../lib/utils";
 import {
@@ -28,6 +28,8 @@ import {
   TooltipTrigger,
 } from "../ui/tooltip";
 
+let savedSidebarScrollTop = 0;
+
 export function Sidebar({ collapsed, setCollapsed }) {
   const { user, institution, logout } = useTenantAuth();
   const { data: dashboardData } = useTenantDashboardQuery();
@@ -35,6 +37,20 @@ export function Sidebar({ collapsed, setCollapsed }) {
   const { theme } = useTheme();
   const location = useLocation();
   const pathname = location.pathname;
+  const navScrollRef = useRef(null);
+
+  useLayoutEffect(() => {
+    const el = navScrollRef.current;
+    if (!el) return;
+    if (savedSidebarScrollTop > 0) {
+      el.scrollTop = savedSidebarScrollTop;
+    } else {
+      const activeEl = el.querySelector('[data-sidebar-active="true"]');
+      if (activeEl instanceof HTMLElement) {
+        activeEl.scrollIntoView({ block: "nearest" });
+      }
+    }
+  }, [pathname]);
 
   // Platform branding logo for top sidebar header ONLY
   const brandLogoUrl =
@@ -89,21 +105,31 @@ export function Sidebar({ collapsed, setCollapsed }) {
 
     const content = (
       <div
+        data-sidebar-active={isActive ? "true" : undefined}
         className={cn(
-          "flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition-all duration-200 group relative mx-1",
+          "flex items-center gap-3 px-3 py-2.5 rounded-xl cursor-pointer transition-all duration-200 group relative mx-1",
           isActive
-            ? "bg-white/12 text-white font-medium shadow-sm"
-            : "text-white hover:bg-white/5 font-medium"
+            ? "bg-blue-600 text-white font-semibold shadow-sm"
+            : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium"
         )}
       >
         <item.icon
           className={cn(
             "h-5 w-5 min-w-5 transition-colors",
-            isActive ? "text-white" : "text-white group-hover:text-white"
+            isActive
+              ? "text-white"
+              : "text-slate-500 dark:text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white"
           )}
         />
         {!collapsed && (
-          <span className="truncate text-sm tracking-wide text-white">
+          <span
+            className={cn(
+              "truncate text-sm tracking-wide",
+              isActive
+                ? "text-white"
+                : "text-slate-700 dark:text-slate-200 group-hover:text-slate-900 dark:group-hover:text-white"
+            )}
+          >
             {item.label}
           </span>
         )}
@@ -121,7 +147,7 @@ export function Sidebar({ collapsed, setCollapsed }) {
           <TooltipContent
             side="right"
             sideOffset={14}
-            className="ml-1 border-white/10 bg-[#1b3a88] text-xs font-bold text-white"
+            className="ml-1 border-slate-200 bg-slate-900 text-xs font-bold text-white"
           >
             {item.label}
           </TooltipContent>
@@ -140,13 +166,13 @@ export function Sidebar({ collapsed, setCollapsed }) {
     if (!items || items.length === 0) return null;
     return (
       <>
-        <div className="mt-6 mb-2 px-3">
+        <div className="mt-5 mb-2 px-3 pt-3 border-t border-slate-100 dark:border-slate-800">
           {!collapsed ? (
-            <p className="text-[10px] uppercase font-bold text-white/45 tracking-widest">
+            <p className="text-[11px] uppercase font-semibold text-slate-400 dark:text-slate-500 tracking-wider">
               {title}
             </p>
           ) : (
-            <div className="border-t border-sidebar-border/50 mx-2" />
+            <div className="border-t border-slate-200 dark:border-slate-800 mx-2" />
           )}
         </div>
         {items.map(renderNavItem)}
@@ -159,10 +185,10 @@ export function Sidebar({ collapsed, setCollapsed }) {
       <motion.aside
         initial={false}
         animate={{ width: collapsed ? 80 : 280 }}
-        className="h-screen bg-sidebar text-white border-r border-sidebar-border flex flex-col fixed left-0 top-0 z-40 transition-all duration-300 shadow-2xl"
+        className="h-screen bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border-r border-slate-200 dark:border-slate-800 flex flex-col fixed left-0 top-0 z-40 transition-all duration-300 shadow-sm"
       >
         {/* Header - BRANDING LOGO ONLY */}
-        <div className="h-16 flex items-center justify-between px-4 border-b border-white/10 bg-transparent">
+        <div className="h-16 flex items-center justify-between px-4 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
           {!collapsed && (
             <div className="flex items-center gap-2 overflow-hidden">
               {brandLogoUrl ? (
@@ -174,17 +200,17 @@ export function Sidebar({ collapsed, setCollapsed }) {
                   />
                 </div>
               ) : isLoading ? (
-                <div className="h-10 w-28 rounded-md bg-sidebar-accent/60 animate-pulse" />
+                <div className="h-10 w-28 rounded-md bg-slate-200 dark:bg-slate-800 animate-pulse" />
               ) : (
                 <>
-                  <div className="rounded-lg bg-white/15 p-1.5 flex-shrink-0">
-                    <GraduationCap className="h-6 w-6 text-white" />
+                  <div className="rounded-lg bg-blue-50 dark:bg-blue-950/60 p-1.5 flex-shrink-0">
+                    <GraduationCap className="h-6 w-6 text-blue-600" />
                   </div>
                   <div className="flex min-w-0 flex-col">
-                    <h1 className="truncate text-sm font-extrabold leading-tight text-white">
+                    <h1 className="truncate text-sm font-extrabold leading-tight text-slate-900 dark:text-white">
                       {settings.org_name || "KYP-5"}
                     </h1>
-                    <p className="truncate text-[10px] font-semibold uppercase tracking-widest text-white/70">
+                    <p className="truncate text-[10px] font-semibold uppercase tracking-widest text-slate-500 dark:text-slate-400">
                       {settings.org_short_name || "Institution Portal"}
                     </p>
                   </div>
@@ -203,9 +229,9 @@ export function Sidebar({ collapsed, setCollapsed }) {
                   />
                 </div>
               ) : isLoading ? (
-                <div className="h-8 w-8 rounded-md bg-sidebar-accent/60 animate-pulse" />
+                <div className="h-8 w-8 rounded-md bg-slate-200 dark:bg-slate-800 animate-pulse" />
               ) : (
-                <GraduationCap className="h-8 w-8 text-white" />
+                <GraduationCap className="h-8 w-8 text-blue-600" />
               )}
             </div>
           )}
@@ -213,7 +239,7 @@ export function Sidebar({ collapsed, setCollapsed }) {
             variant="ghost"
             size="icon"
             className={cn(
-              "text-white hover:bg-white/15",
+              "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white",
               collapsed && "hidden"
             )}
             onClick={() => setCollapsed(true)}
@@ -223,31 +249,37 @@ export function Sidebar({ collapsed, setCollapsed }) {
         </div>
 
         {/* Navigation */}
-        <div className="flex-1 overflow-y-auto sidebar-scroll py-4 px-2 space-y-1">
-          <div className="mt-2 mb-2 px-3">
+        <div
+          ref={navScrollRef}
+          onScroll={(e) => {
+            savedSidebarScrollTop = e.currentTarget.scrollTop;
+          }}
+          className="flex-1 overflow-y-auto sidebar-scroll py-4 px-2 space-y-1"
+        >
+          <div className="mt-1 mb-2 px-3">
             {!collapsed ? (
-              <p className="text-[10px] uppercase font-bold tracking-widest text-white/50">
-                Menu
+              <p className="text-[11px] uppercase font-semibold tracking-wider text-slate-400 dark:text-slate-500">
+                Main Menu
               </p>
             ) : (
-              <div className="mx-2 border-t border-white/10" />
+              <div className="mx-2 border-t border-slate-200 dark:border-slate-800" />
             )}
           </div>
           {navItems.map(renderNavItem)}
           {renderSection("Academic Management", assessmentItems)}
           {renderSection("Administration", adminItems)}
-          <div className="my-4 mx-2 border-t border-white/10" />
+          <div className="my-3 mx-2 border-t border-slate-100 dark:border-slate-800" />
           {bottomItems.map(renderNavItem)}
         </div>
 
         {/* Expand Button (when collapsed) */}
         {collapsed && (
-          <div className="p-2 flex justify-center border-t border-white/10">
+          <div className="p-2 flex justify-center border-t border-slate-200 dark:border-slate-800">
             <Button
               variant="ghost"
               size="icon"
               onClick={() => setCollapsed(false)}
-              className="text-white/80 hover:bg-white/10 hover:text-white"
+              className="text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
             >
               <ChevronRight className="h-4 w-4" />
             </Button>
@@ -255,29 +287,29 @@ export function Sidebar({ collapsed, setCollapsed }) {
         )}
 
         {/* User Profile Card - INSTITUTION LOGO IN PLACE OF PROFILE IMAGE */}
-        <div className="p-4 border-t border-white/10 bg-white/5">
+        <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
           <div
             className={cn(
               "flex items-center gap-3",
               collapsed ? "justify-center" : ""
             )}
           >
-            <Avatar className="h-9 w-9 border border-white/20 shadow-sm bg-white/10 shrink-0">
+            <Avatar className="h-9 w-9 border border-slate-200 dark:border-slate-700 shadow-sm bg-slate-100 shrink-0">
               <AvatarImage
                 src={profileAvatarUrl}
                 alt="Profile"
                 className="object-contain p-0.5"
               />
-              <AvatarFallback className="bg-white/20 font-bold text-white text-xs">
+              <AvatarFallback className="bg-blue-50 dark:bg-blue-950 font-bold text-blue-700 dark:text-blue-300 text-xs">
                 {(institution?.name || user?.name || "Admin").substring(0, 2).toUpperCase()}
               </AvatarFallback>
             </Avatar>
             {!collapsed && (
               <div className="flex-1 min-w-0">
-                <p className="truncate text-sm font-extrabold text-white">
+                <p className="truncate text-sm font-bold text-slate-900 dark:text-white">
                   {user?.name || institution?.name || "School Administrator"}
                 </p>
-                <p className="truncate text-xs font-semibold text-white/70 uppercase">
+                <p className="truncate text-xs font-medium text-slate-500 dark:text-slate-400 uppercase">
                   {user?.role?.name ? user.role.name.replace("_", " ") : "SCHOOL ADMIN"}
                 </p>
               </div>
@@ -286,7 +318,7 @@ export function Sidebar({ collapsed, setCollapsed }) {
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 text-white/80 hover:bg-rose-500/20 hover:text-rose-300 shrink-0"
+                className="h-8 w-8 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-rose-500/20 dark:hover:text-rose-300 shrink-0"
                 onClick={() => logout()}
               >
                 <LogOut className="h-4 w-4" />
