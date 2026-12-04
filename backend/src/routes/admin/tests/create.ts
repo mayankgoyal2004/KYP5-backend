@@ -115,6 +115,7 @@ export const createTest = catchAsync(async (req: Request, res: Response) => {
       endDate: endDate ? new Date(endDate) : null,
 
       allowedAttempts: allowedAttempts ? Number(allowedAttempts) : 1,
+      maxAttemptsPerUser: allowedAttempts ? Number(allowedAttempts) : 1,
       shuffleQuestions: true,
       questionsToDisplay: req.body.questionsToDisplay ? Number(req.body.questionsToDisplay) : null,
       submissionMessage:

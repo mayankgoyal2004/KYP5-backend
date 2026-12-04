@@ -53,6 +53,8 @@ import {
   Target,
   FileText,
   Shuffle,
+  Building2,
+  Sparkles,
 } from "lucide-react";
 import { format } from "date-fns";
 import { useNavigate } from "react-router-dom";
@@ -181,7 +183,29 @@ export default function TestsPage() {
                 {/* Header Section */}
                 <div className="p-4 border-b bg-muted/20 relative">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div>
+                        {test.institution ? (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] h-5 bg-blue-50 text-blue-700 border-blue-200 font-semibold max-w-full"
+                          >
+                            <Building2 className="h-2.5 w-2.5 mr-1 shrink-0" />
+                            <span className="truncate">
+                              {test.institution.name}
+                              {test.institution.referralCode ? ` (${test.institution.referralCode})` : ""}
+                            </span>
+                          </Badge>
+                        ) : (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] h-5 bg-purple-50 text-purple-700 border-purple-200 font-semibold"
+                          >
+                            <Sparkles className="h-2.5 w-2.5 mr-1 shrink-0" />
+                            <span>Super Admin (Global)</span>
+                          </Badge>
+                        )}
+                      </div>
                       <h3 
                         className="font-semibold text-sm truncate group-hover:text-primary transition-colors cursor-pointer"
                         onClick={() => navigate(`/tests/${test.id}`)}
@@ -328,7 +352,27 @@ export default function TestsPage() {
                           >
                             {test.title}
                           </p>
-                          <p className="text-[10px] text-muted-foreground mt-0.5 uppercase tracking-tighter">
+                          <div className="mt-1">
+                            {test.institution ? (
+                              <Badge
+                                variant="outline"
+                                className="text-[10px] h-4.5 bg-blue-50 text-blue-700 border-blue-200 font-semibold"
+                              >
+                                <Building2 className="h-2.5 w-2.5 mr-1" />
+                                {test.institution.name}
+                                {test.institution.referralCode ? ` (${test.institution.referralCode})` : ""}
+                              </Badge>
+                            ) : (
+                              <Badge
+                                variant="outline"
+                                className="text-[10px] h-4.5 bg-purple-50 text-purple-700 border-purple-200 font-semibold"
+                              >
+                                <Sparkles className="h-2.5 w-2.5 mr-1" />
+                                Super Admin (Global)
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-muted-foreground mt-1 uppercase tracking-tighter">
                             Created on {format(new Date(test.createdAt), "dd MMM yyyy")}
                           </p>
                         </div>

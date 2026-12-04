@@ -140,12 +140,12 @@ export function Sidebar({ collapsed, setCollapsed }: SidebarProps) {
       href: "/services",
       module: "services",
     },
-    {
-      label: "Help Center",
-      icon: HelpCircle,
-      href: "/help-center",
-      module: "help_center",
-    },
+    // {
+    //   label: "Help Center",
+    //   icon: HelpCircle,
+    //   href: "/help-center",
+    //   module: "help_center",
+    // },
     {
       label: "Subscription Plans",
       icon: Tags,

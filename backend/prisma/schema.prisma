@@ -505,12 +505,15 @@ model ReportTemplate {
   recommendedTest String?
   brandingConfig  Json?
   isActive        Boolean  @default(true)
+  institutionId   String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  tests Test[]
+  institution Institution? @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  tests       Test[]
 
   @@index([isActive])
+  @@index([institutionId])
   @@map("report_templates")
 }
 
@@ -1141,6 +1144,7 @@ model Institution {
   memberships         InstitutionMembership[]
   invoices            Invoice[]
   tests               Test[]
+  reportTemplates     ReportTemplate[]
   quotaTopUpOrders    QuotaTopUpOrder[]
   institutionTestInvites InstitutionTestInvite[]
   supportTickets      SupportTicket[]

@@ -13,6 +13,7 @@ import {
   Building2,
   FileQuestion,
   Headphones,
+  FileText,
 } from "lucide-react";
 import { Button } from "../ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
@@ -85,6 +86,7 @@ export function Sidebar({ collapsed, setCollapsed }) {
   const assessmentItems = [
     { label: "Student Directory", icon: Users, href: "/students" },
     { label: "Custom Tests", icon: FileQuestion, href: "/tests" },
+    { label: "Report Templates", icon: FileText, href: "/report-templates" },
     { label: "Student Counseling", icon: GraduationCap, href: "/counseling" },
   ];
 

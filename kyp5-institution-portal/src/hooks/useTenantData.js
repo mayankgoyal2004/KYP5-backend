@@ -448,6 +448,57 @@ export function useTenantAttemptDetailQuery(attemptId) {
   });
 }
 
+// 29c. Institution Report Templates (Custom + Global)
+export function useTenantReportTemplatesQuery() {
+  return useQuery({
+    queryKey: ["tenant-report-templates"],
+    queryFn: async () => {
+      const res = await api.get("/institution/report-templates");
+      return res.data?.data || [];
+    },
+  });
+}
+
+export function useCreateTenantReportTemplateMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload) => {
+      const res = await api.post("/institution/report-templates", payload);
+      return res.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["tenant-report-templates"] });
+    },
+  });
+}
+
+export function useUpdateTenantReportTemplateMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, ...payload }) => {
+      const res = await api.put(`/institution/report-templates/${id}`, payload);
+      return res.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["tenant-report-templates"] });
+    },
+  });
+}
+
+export function useDeleteTenantReportTemplateMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (templateId) => {
+      const res = await api.delete(`/institution/report-templates/${templateId}`);
+      return res.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["tenant-report-templates"] });
+      qc.invalidateQueries({ queryKey: ["tenant-tests"] });
+    },
+  });
+}
+
 // 29b. Dynamic Student Quota Top-Up Packs Query
 export function useQuotaTopUpPacksQuery() {
   return useQuery({

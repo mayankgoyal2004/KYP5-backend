@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import {
   useTenantTestDetailQuery,
   useTenantAssessmentGroupsQuery,
+  useTenantReportTemplatesQuery,
   useCreateTenantTestMutation,
   useUpdateTenantTestMutation,
 } from "../hooks/useTenantData";
@@ -37,6 +38,7 @@ export default function InstitutionTestForm() {
   // Queries
   const { data: test, isLoading: isTestLoading } = useTenantTestDetailQuery(testId);
   const { data: allGroups = [], isLoading: isGroupsLoading } = useTenantAssessmentGroupsQuery();
+  const { data: reportTemplates = [] } = useTenantReportTemplatesQuery();
 
   // Mutations
   const createMutation = useCreateTenantTestMutation();
@@ -64,6 +66,7 @@ export default function InstitutionTestForm() {
   );
   const [isActive, setIsActive] = useState(true);
   const [groupIds, setGroupIds] = useState([]);
+  const [reportTemplateId, setReportTemplateId] = useState("");
   const [errors, setErrors] = useState({});
 
   // Auto-populate form when editing
@@ -86,6 +89,7 @@ export default function InstitutionTestForm() {
       setTermsConditions(test.termsConditions || "");
       setSubmissionMessage(test.submissionMessage || "");
       setIsActive(test.isActive !== undefined ? test.isActive : true);
+      setReportTemplateId(test.reportTemplateId || "");
 
       if (Array.isArray(test.assessmentGroupMappings) && test.assessmentGroupMappings.length > 0) {
         setGroupIds(test.assessmentGroupMappings.map((m) => m.groupId || m.group?.id).filter(Boolean));
@@ -157,6 +161,7 @@ export default function InstitutionTestForm() {
       submissionMessage: (submissionMessage || "Thank you for completing your assessment! Your career evaluation profile has been recorded.").trim(),
       isActive: Boolean(isActive),
       groupIds,
+      reportTemplateId: reportTemplateId || null,
     };
 
     try {
@@ -379,6 +384,38 @@ export default function InstitutionTestForm() {
                   className="text-sm"
                 />
               </div>
+            </div>
+
+            {/* Report Template Selector */}
+            <div className="space-y-2 pt-2 border-t">
+              <div className="flex items-center justify-between">
+                <label className="font-semibold text-foreground flex items-center gap-1.5">
+                  <Sparkles className="h-4 w-4 text-primary" />
+                  PDF Report Template
+                </label>
+                <button
+                  type="button"
+                  onClick={() => navigate("/report-templates")}
+                  className="text-xs font-semibold text-primary hover:underline"
+                >
+                  Create / Manage Templates →
+                </button>
+              </div>
+              <select
+                value={reportTemplateId}
+                onChange={(e) => setReportTemplateId(e.target.value)}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs sm:text-sm"
+              >
+                <option value="">Platform Default (Automatic)</option>
+                {reportTemplates.map((tpl) => (
+                  <option key={tpl.id} value={tpl.id}>
+                    {tpl.isCustom ? `[Institution] ${tpl.name}` : `[Global] ${tpl.name}`}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] text-muted-foreground">
+                Select one of your custom report templates or a global template to customize the generated student PDF report.
+              </p>
             </div>
 
             {/* Active Switch */}

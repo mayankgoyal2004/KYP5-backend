@@ -29,6 +29,13 @@ export const getTests = catchAsync(async (req: Request, res: Response) => {
       take,
       orderBy,
       include: {
+        institution: {
+          select: {
+            id: true,
+            name: true,
+            referralCode: true,
+          },
+        },
         _count: { select: { questions: true } },
         testLanguages: {
           include: {
@@ -54,6 +61,13 @@ export const getSingleTest = catchAsync(async (req: Request, res: Response) => {
   const test = await prisma.test.findUnique({
     where: { id },
     include: {
+      institution: {
+        select: {
+          id: true,
+          name: true,
+          referralCode: true,
+        },
+      },
       testLanguages: {
         include: {
           language: true,

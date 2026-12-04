@@ -209,6 +209,7 @@ export const createTenantTest = catchAsync(async (req: TenantRequest, res: Respo
     endDate,
     submissionMessage,
     groupIds,
+    reportTemplateId,
   } = req.body;
 
   if (!title || typeof title !== "string" || !title.trim()) {
@@ -223,10 +224,27 @@ export const createTenantTest = catchAsync(async (req: TenantRequest, res: Respo
     existing = await prisma.test.findUnique({ where: { accessCode } });
   }
 
-  const defaultTemplate = await prisma.reportTemplate.findFirst({
-    where: { isActive: true },
-    select: { id: true },
-  });
+  let selectedTemplateId: string | null = null;
+  if (reportTemplateId) {
+    const validTemplate = await prisma.reportTemplate.findFirst({
+      where: {
+        id: String(reportTemplateId),
+        OR: [{ institutionId }, { institutionId: null, isActive: true }],
+      },
+      select: { id: true },
+    });
+    if (validTemplate) {
+      selectedTemplateId = validTemplate.id;
+    }
+  }
+  if (!selectedTemplateId) {
+    const defaultTemplate = await prisma.reportTemplate.findFirst({
+      where: { isActive: true, institutionId: null },
+      orderBy: { createdAt: "asc" },
+      select: { id: true },
+    });
+    selectedTemplateId = defaultTemplate?.id || null;
+  }
 
   const test = await prisma.test.create({
     data: {
@@ -255,7 +273,7 @@ export const createTenantTest = catchAsync(async (req: TenantRequest, res: Respo
       submissionMessage: submissionMessage && String(submissionMessage).trim() ? String(submissionMessage).trim() : null,
       price: 0,
       isFree: true,
-      reportTemplateId: defaultTemplate?.id || null,
+      reportTemplateId: selectedTemplateId,
     },
   });
 
@@ -434,7 +452,26 @@ export const updateTenantTest = catchAsync(async (req: TenantRequest, res: Respo
     endDate,
     submissionMessage,
     groupIds,
+    reportTemplateId,
   } = req.body;
+
+  let resolvedTemplateId: string | null | undefined = undefined;
+  if (reportTemplateId !== undefined) {
+    if (!reportTemplateId) {
+      resolvedTemplateId = null;
+    } else {
+      const validTemplate = await prisma.reportTemplate.findFirst({
+        where: {
+          id: String(reportTemplateId),
+          OR: [{ institutionId }, { institutionId: null, isActive: true }],
+        },
+        select: { id: true },
+      });
+      if (validTemplate) {
+        resolvedTemplateId = validTemplate.id;
+      }
+    }
+  }
 
   const updated = await prisma.test.update({
     where: { id: testId },
@@ -466,6 +503,7 @@ export const updateTenantTest = catchAsync(async (req: TenantRequest, res: Respo
       ...(submissionMessage !== undefined && {
         submissionMessage: submissionMessage && String(submissionMessage).trim() ? String(submissionMessage).trim() : null,
       }),
+      ...(resolvedTemplateId !== undefined && { reportTemplateId: resolvedTemplateId }),
     },
   });
 
@@ -1145,4 +1183,152 @@ export const getTenantAssessmentGroups = catchAsync(async (req: TenantRequest, r
   });
 
   res.json(ApiResponse.success(groups));
+});
+
+/**
+ * 13. GET /api/institution/report-templates
+ * List institution's custom report templates + active global templates
+ */
+export const getTenantReportTemplates = catchAsync(async (req: TenantRequest, res: Response) => {
+  const institutionId = req.tenant?.institutionId;
+  if (!institutionId) throw ApiError.badRequest("Tenant context missing");
+
+  const templates = await prisma.reportTemplate.findMany({
+    where: {
+      OR: [
+        { institutionId },
+        { institutionId: null, isActive: true },
+      ],
+    },
+    include: {
+      _count: { select: { tests: true } },
+    },
+    orderBy: [
+      { institutionId: "desc" },
+      { createdAt: "desc" },
+    ],
+  });
+
+  const formatted = templates.map((t) => ({
+    ...t,
+    isCustom: t.institutionId === institutionId,
+    isGlobal: t.institutionId === null,
+  }));
+
+  res.json(ApiResponse.success(formatted));
+});
+
+/**
+ * 14. POST /api/institution/report-templates
+ * Create an institution-owned report template
+ */
+export const createTenantReportTemplate = catchAsync(async (req: TenantRequest, res: Response) => {
+  const institutionId = req.tenant?.institutionId;
+  if (!institutionId) throw ApiError.badRequest("Tenant context missing");
+
+  const {
+    name,
+    coverTitle,
+    page7Heading,
+    recommendedTest,
+    brandingConfig,
+    isActive = true,
+  } = req.body || {};
+
+  if (!name || typeof name !== "string" || !name.trim()) {
+    throw ApiError.badRequest("Template name is required");
+  }
+
+  const created = await prisma.reportTemplate.create({
+    data: {
+      name: name.trim(),
+      coverTitle: coverTitle ? String(coverTitle).trim() : null,
+      page7Heading: page7Heading ? String(page7Heading).trim() : null,
+      recommendedTest: recommendedTest ? String(recommendedTest).trim() : null,
+      brandingConfig: brandingConfig && typeof brandingConfig === "object" ? brandingConfig : {},
+      isActive: Boolean(isActive),
+      institutionId,
+    },
+  });
+
+  res.status(201).json(
+    ApiResponse.success(
+      { ...created, isCustom: true, isGlobal: false },
+      "Report template created successfully"
+    )
+  );
+});
+
+/**
+ * 15. PUT /api/institution/report-templates/:templateId
+ * Update an institution-owned report template
+ */
+export const updateTenantReportTemplate = catchAsync(async (req: TenantRequest, res: Response) => {
+  const institutionId = req.tenant?.institutionId;
+  const templateId = req.params.templateId as string;
+  if (!institutionId) throw ApiError.badRequest("Tenant context missing");
+
+  const existing = await prisma.reportTemplate.findFirst({
+    where: { id: templateId, institutionId },
+  });
+  if (!existing) {
+    throw ApiError.notFound("Report template not found or access denied");
+  }
+
+  const {
+    name,
+    coverTitle,
+    page7Heading,
+    recommendedTest,
+    brandingConfig,
+    isActive,
+  } = req.body || {};
+
+  const updated = await prisma.reportTemplate.update({
+    where: { id: templateId },
+    data: {
+      ...(name !== undefined && { name: String(name).trim() }),
+      ...(coverTitle !== undefined && { coverTitle: coverTitle ? String(coverTitle).trim() : null }),
+      ...(page7Heading !== undefined && { page7Heading: page7Heading ? String(page7Heading).trim() : null }),
+      ...(recommendedTest !== undefined && { recommendedTest: recommendedTest ? String(recommendedTest).trim() : null }),
+      ...(brandingConfig !== undefined && { brandingConfig: brandingConfig || {} }),
+      ...(isActive !== undefined && { isActive: Boolean(isActive) }),
+    },
+  });
+
+  res.json(
+    ApiResponse.success(
+      { ...updated, isCustom: true, isGlobal: false },
+      "Report template updated successfully"
+    )
+  );
+});
+
+/**
+ * 16. DELETE /api/institution/report-templates/:templateId
+ * Delete an institution-owned report template
+ */
+export const deleteTenantReportTemplate = catchAsync(async (req: TenantRequest, res: Response) => {
+  const institutionId = req.tenant?.institutionId;
+  const templateId = req.params.templateId as string;
+  if (!institutionId) throw ApiError.badRequest("Tenant context missing");
+
+  const existing = await prisma.reportTemplate.findFirst({
+    where: { id: templateId, institutionId },
+  });
+  if (!existing) {
+    throw ApiError.notFound("Report template not found or access denied");
+  }
+
+  await prisma.$transaction([
+    prisma.test.updateMany({
+      where: { institutionId, reportTemplateId: templateId },
+      data: { reportTemplateId: null },
+    }),
+    prisma.reportTemplate.delete({
+      where: { id: templateId },
+    }),
+  ]);
+
+  res.json(ApiResponse.success(null, "Report template deleted successfully"));
 });

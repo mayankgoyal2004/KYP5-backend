@@ -306,29 +306,42 @@ export async function generateAssessmentReport(
     chartDataLabelsScript = await getJsLibrary("chartjs-plugin-datalabels.js");
   }
 
-  // Define default values matching the Heritage editorial report
+  // Define default values (test-title & domain-agnostic unless overridden by template or Stream Identifier)
   const fallbackTemplate = {
-    coverTitle: "Stream Identifier",
+    coverTitle: "",
     page7Heading: "Domain Aptitude Assessment based on intrinsic factors. These are illustrative career options, not rankings.",
-    coverSubtitle: "A personalized guide to subject streams and career exploration.",
+    coverSubtitle: "",
     disclaimerText:
       "The information provided herein is confidential, privileged and protected by work-product immunity and laws related to intellectual property. The contents reflect evaluations derived from psychometric analysis and interpretation by experts. This publication is for informational purposes only. Discuss individual concerns and circumstances with a qualified counselor before making decisions affecting health or welfare. KYP5 accepts no liability for actions taken solely on the basis of this report unless confirmed in writing.",
     aboutUsContent:
       "Our mission is to empower individuals to unlock their potential and navigate their unique journeys with confidence. We believe everyone possesses inherent strengths and talents waiting to be discovered.",
-    importanceContent:
-      "A choice of subjects can influence the direction of later education and career. The KYP5 General Aptitude Assessment is intended to support that decision by considering aptitude, temperament and natural propensities.",
+    importanceContent: "",
     resultIntro:
       "The percentages reproduce the relative distribution displayed in the assessment. They are not probabilities of admission, measures of intelligence, or guarantees of career success.",
     recommendationIntro:
-      "After finishing school, consider a specific area of study at graduate or postgraduate level. KYP5 recommends further evaluative assessments and consultation with accredited KYP5 consultants.",
+      "Consider focusing on a specific area of study or career pathway aligned with your top profile. Further evaluative assessments and consultation with accredited counselors are recommended.",
     recommendedTest: "KYP5 LIFE Interpretive Analysis (KLIA)",
   };
 
   const config = (attempt.assessmentVersion?.config as any) || {};
   const versionTemplate =
     config.reportTemplate || attempt.test.reportTemplate || {};
+  const brandingOverrides =
+    versionTemplate.brandingConfig && typeof versionTemplate.brandingConfig === "object"
+      ? Object.fromEntries(
+          Object.entries({
+            coverSubtitle: (versionTemplate.brandingConfig as any).coverSubtitle,
+            aboutUsContent: (versionTemplate.brandingConfig as any).aboutUsContent,
+            importanceContent: (versionTemplate.brandingConfig as any).importanceContent,
+            resultIntro: (versionTemplate.brandingConfig as any).resultIntro,
+            recommendationIntro: (versionTemplate.brandingConfig as any).recommendationIntro,
+            disclaimerText: (versionTemplate.brandingConfig as any).disclaimerText,
+          }).filter(([, v]) => v !== null && v !== undefined && v !== "")
+        )
+      : {};
   const template: any = {
     ...fallbackTemplate,
+    ...brandingOverrides,
     ...Object.fromEntries(
       Object.entries(versionTemplate).filter(([, v]) => v !== null && v !== undefined && v !== "")
     ),
@@ -413,7 +426,8 @@ export async function generateAssessmentReport(
     }
   }
 
-  const rawCoverTitle = String(template.coverTitle || testInfo.title || "Stream Identifier").trim();
+  const rawCoverTitle = String(versionTemplate.coverTitle || testInfo.title || "Assessment Report").trim();
+  const isStreamTest = /stream/i.test(rawCoverTitle) || /stream/i.test(String(testInfo.title || ""));
   const isAllUpperTitle = rawCoverTitle === rawCoverTitle.toUpperCase() && /[A-Z]/.test(rawCoverTitle);
   const coverTitleText = isAllUpperTitle
     ? rawCoverTitle
@@ -421,9 +435,22 @@ export async function generateAssessmentReport(
         .replace(/\b\w/g, (ch) => ch.toUpperCase())
     : rawCoverTitle;
   const coverTitleParts = coverTitleText.split(/\s+/);
-  const coverTitleFirst = coverTitleParts[0] || "Stream";
+  const coverTitleFirst = coverTitleParts[0] || "Assessment";
   const coverTitleRest = coverTitleParts.slice(1).join(" ");
   const institutionDisplayName = (institution && institution.name) || "KYP5";
+
+  if (!template.importanceContent) {
+    template.importanceContent = isStreamTest
+      ? "A choice of subjects can influence the direction of later education and career. The KYP5 General Aptitude Assessment is intended to support that decision by considering aptitude, temperament and natural propensities."
+      : "Choosing the right academic and career direction can shape your long-term growth. This Aptitude Assessment is intended to support that decision by considering your interests, temperament, and natural propensities.";
+  }
+
+  const resolvedCoverSubtitle =
+    template.coverSubtitle ||
+    (isStreamTest
+      ? "A personalized guide to subject streams and career exploration."
+      : "A personalized guide to your aptitude, strengths, and career exploration.");
+
   const branding = {
     logoUrl: resolvedLogoUrl,
     logoBase64: resolvedLogoUrl,
@@ -437,7 +464,16 @@ export async function generateAssessmentReport(
     coverTitleFirst,
     coverTitleRest,
     coverTitleUpper: String(coverTitleText).toUpperCase(),
-    coverSubtitle: template.coverSubtitle,
+    coverSubtitle: resolvedCoverSubtitle,
+    page4Title: isStreamTest ? "Why stream choice matters" : "Why career direction matters",
+    page4Subtitle: isStreamTest
+      ? "Discover the most appropriate subject stream for your interests, aptitude and temperament."
+      : "Discover the most appropriate academic and career path for your interests, aptitude and temperament.",
+    page4ChoicePill: isStreamTest ? "Informed stream choice" : "Informed career choice",
+    page7Title: isStreamTest ? "Your stream profile" : "Your assessment profile",
+    page7Subtitle: isStreamTest
+      ? "Subject and stream choice with the aid of the aptitude assessment."
+      : "Relative aptitude and career domain distribution from your assessment.",
     page7Heading: template.page7Heading,
     resultFormat: testInfo.resultFormat || "PIE",
   };

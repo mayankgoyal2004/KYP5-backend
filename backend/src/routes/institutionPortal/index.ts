@@ -49,6 +49,10 @@ import {
   deleteTenantTestQuestion,
   bulkUploadTenantTestQuestions,
   getTenantAssessmentGroups,
+  getTenantReportTemplates,
+  createTenantReportTemplate,
+  updateTenantReportTemplate,
+  deleteTenantReportTemplate,
 } from "../../controllers/institutionTests.controller.js";
 import {
   getInstitutionTicket,
@@ -106,6 +110,10 @@ router.post("/billing/quota-topup/verify", verifyQuotaTopUpPayment);
 
 // 6. Custom Institution Tests & Share Links
 router.get("/tests/assessment-groups", getTenantAssessmentGroups);
+router.get("/report-templates", getTenantReportTemplates);
+router.post("/report-templates", createTenantReportTemplate);
+router.put("/report-templates/:templateId", updateTenantReportTemplate);
+router.delete("/report-templates/:templateId", deleteTenantReportTemplate);
 router.get("/tests", getTenantTests);
 router.post("/tests", createTenantTest);
 router.get("/tests/:testId", getTenantTestById);

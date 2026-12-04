@@ -18,6 +18,7 @@ import InstitutionTests from "./pages/InstitutionTests";
 import InstitutionTestForm from "./pages/InstitutionTestForm";
 import InstitutionTestQuestions from "./pages/InstitutionTestQuestions";
 import InstitutionQuestionForm from "./pages/InstitutionQuestionForm";
+import ReportTemplates from "./pages/ReportTemplates";
 import TenantLogin from "./pages/TenantLogin";
 import { Toaster } from "./components/ui/sonner";
 
@@ -108,6 +109,16 @@ function AppRouter() {
           <ProtectedRoute>
             <MainLayout title="Edit Assessment Question">
               <InstitutionQuestionForm />
+            </MainLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/report-templates"
+        element={
+          <ProtectedRoute>
+            <MainLayout title="Report Templates">
+              <ReportTemplates />
             </MainLayout>
           </ProtectedRoute>
         }

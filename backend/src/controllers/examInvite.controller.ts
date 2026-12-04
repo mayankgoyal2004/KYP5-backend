@@ -173,7 +173,14 @@ export const getInviteExamInfo = catchAsync(async (req: Request, res: Response) 
         : test._count.questions,
     questionsToDisplay: test.questionsToDisplay,
     hasPasscode: Boolean(invitePasscode || test.passcode),
-    maxAttemptsPerUser: test.maxAttemptsPerUser,
+    allowedAttempts:
+      test.institutionId === null
+        ? test.allowedAttempts || test.maxAttemptsPerUser || 1
+        : test.maxAttemptsPerUser || test.allowedAttempts || 1,
+    maxAttemptsPerUser:
+      test.institutionId === null
+        ? test.allowedAttempts || test.maxAttemptsPerUser || 1
+        : test.maxAttemptsPerUser || test.allowedAttempts || 1,
     expiresAt: expiresAt ? expiresAt.toISOString() : null,
     isExpired,
   };
@@ -439,8 +446,11 @@ export const startInviteExamAttempt = catchAsync(async (req: Request, res: Respo
     );
   }
 
-  // Check max attempts
-  const allowed = test.maxAttemptsPerUser || test.allowedAttempts || 1;
+  // Check max attempts (Super Admin tests use allowedAttempts; Custom tests use maxAttemptsPerUser)
+  const allowed =
+    test.institutionId === null
+      ? test.allowedAttempts || test.maxAttemptsPerUser || 1
+      : test.maxAttemptsPerUser || test.allowedAttempts || 1;
   if (existingAttempts.length >= allowed) {
     throw ApiError.badRequest(
       `You have reached the maximum allowed attempts (${allowed}) for this test.`

@@ -20,8 +20,10 @@ export const updateTest = catchAsync(async (req: Request, res: Response) => {
   if (data.startDate) data.startDate = new Date(data.startDate);
   if (data.endDate) data.endDate = new Date(data.endDate);
   if (data.duration) data.duration = Number(data.duration);
-  if (data.allowedAttempts !== undefined)
+  if (data.allowedAttempts !== undefined) {
     data.allowedAttempts = Number(data.allowedAttempts);
+    data.maxAttemptsPerUser = data.allowedAttempts;
+  }
   if (data.minAnswersRequired !== undefined)
     data.minAnswersRequired = Number(data.minAnswersRequired);
   if (data.submissionMessage !== undefined)
