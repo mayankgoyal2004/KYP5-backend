@@ -307,12 +307,15 @@ export async function generateAssessmentReport(
   }
 
   // Define default values (test-title & domain-agnostic unless overridden by template or Stream Identifier)
+  const institution = (attempt.user as any).institution;
+  const institutionDisplayName = (institution && institution.name) || "KYP5";
+
   const fallbackTemplate = {
     coverTitle: "",
     page7Heading: "Domain Aptitude Assessment based on intrinsic factors. These are illustrative career options, not rankings.",
     coverSubtitle: "",
     disclaimerText:
-      "The information provided herein is confidential, privileged and protected by work-product immunity and laws related to intellectual property. The contents reflect evaluations derived from psychometric analysis and interpretation by experts. This publication is for informational purposes only. Discuss individual concerns and circumstances with a qualified counselor before making decisions affecting health or welfare. KYP5 accepts no liability for actions taken solely on the basis of this report unless confirmed in writing.",
+      `The information provided herein is confidential, privileged and protected by work-product immunity and laws related to intellectual property. The contents reflect evaluations derived from psychometric analysis and interpretation by experts. This publication is for informational purposes only. Discuss individual concerns and circumstances with a qualified counselor before making decisions affecting health or welfare. ${institutionDisplayName} accepts no liability for actions taken solely on the basis of this report unless confirmed in writing.`,
     aboutUsContent:
       "Our mission is to empower individuals to unlock their potential and navigate their unique journeys with confidence. We believe everyone possesses inherent strengths and talents waiting to be discovered.",
     importanceContent: "",
@@ -320,7 +323,10 @@ export async function generateAssessmentReport(
       "The percentages reproduce the relative distribution displayed in the assessment. They are not probabilities of admission, measures of intelligence, or guarantees of career success.",
     recommendationIntro:
       "Consider focusing on a specific area of study or career pathway aligned with your top profile. Further evaluative assessments and consultation with accredited counselors are recommended.",
-    recommendedTest: "KYP5 LIFE Interpretive Analysis (KLIA)",
+    recommendedTest:
+      institution && institution.name
+        ? `${institution.name} Aptitude Interpretive Analysis`
+        : "KYP5 LIFE Interpretive Analysis (KLIA)",
   };
 
   const config = (attempt.assessmentVersion?.config as any) || {};
@@ -403,7 +409,6 @@ export async function generateAssessmentReport(
 
   // Resolve branding config details
   const brandingConfig = template.brandingConfig || {};
-  const institution = (attempt.user as any).institution;
 
   let resolvedLogoUrl = (institution && institution.logoUrl)
     || brandingConfig.logoUrl
@@ -437,11 +442,10 @@ export async function generateAssessmentReport(
   const coverTitleParts = coverTitleText.split(/\s+/);
   const coverTitleFirst = coverTitleParts[0] || "Assessment";
   const coverTitleRest = coverTitleParts.slice(1).join(" ");
-  const institutionDisplayName = (institution && institution.name) || "KYP5";
 
   if (!template.importanceContent) {
     template.importanceContent = isStreamTest
-      ? "A choice of subjects can influence the direction of later education and career. The KYP5 General Aptitude Assessment is intended to support that decision by considering aptitude, temperament and natural propensities."
+      ? `A choice of subjects can influence the direction of later education and career. The ${institutionDisplayName} General Aptitude Assessment is intended to support that decision by considering aptitude, temperament and natural propensities.`
       : "Choosing the right academic and career direction can shape your long-term growth. This Aptitude Assessment is intended to support that decision by considering your interests, temperament, and natural propensities.";
   }
 
