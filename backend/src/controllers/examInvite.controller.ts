@@ -284,6 +284,10 @@ export const startInviteExamAttempt = catchAsync(async (req: Request, res: Respo
     throw ApiError.notFound("Test is unavailable or has expired.");
   }
 
+  if (!test.questions || test.questions.length === 0) {
+    throw ApiError.badRequest("This assessment has no active questions and cannot be started yet.");
+  }
+
   if (targetInstitutionId) {
     const instStatus = await prisma.institution.findUnique({
       where: { id: targetInstitutionId },
