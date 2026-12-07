@@ -45,6 +45,19 @@ export const createAssessmentOptionScore = catchAsync(async (req: Request, res: 
     }
   }
 
+  // Prevent duplicate mapping for the same (optionId, groupId, subGroupId)
+  const existing = await prisma.assessmentOptionScore.findFirst({
+    where: {
+      optionId,
+      groupId,
+      subGroupId: subGroupId || null,
+    },
+  });
+
+  if (existing) {
+    throw ApiError.conflict("An option score for this option, group, and sub-group already exists");
+  }
+
   const optionScore = await prisma.assessmentOptionScore.create({
     data: {
       optionId,

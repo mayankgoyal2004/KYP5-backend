@@ -49,28 +49,28 @@ export const updateAssessmentOptionScore = async (
       }
     }
 
-    // If subGroupId is being changed, verify it exists and belongs to the group
-    if (subGroupId && subGroupId !== existing.subGroupId) {
-      const targetGroupId = groupId || existing.groupId;
-      
-      if (subGroupId) {
-        const newSubGroup = await prisma.assessmentSubGroup.findUnique({
-          where: { id: subGroupId },
+    // Determine resulting groupId and subGroupId and validate consistency
+    const targetGroupId = groupId || existing.groupId;
+    const resolvedSubGroupId =
+      subGroupId !== undefined ? (subGroupId || null) : existing.subGroupId;
+
+    if (resolvedSubGroupId) {
+      const targetSubGroup = await prisma.assessmentSubGroup.findUnique({
+        where: { id: resolvedSubGroupId },
+      });
+
+      if (!targetSubGroup || !targetSubGroup.isActive || targetSubGroup.isDeleted) {
+        return res.status(400).json({
+          success: false,
+          message: "Assessment sub-group is inactive or deleted",
         });
+      }
 
-        if (!newSubGroup || !newSubGroup.isActive || newSubGroup.isDeleted) {
-          return res.status(400).json({
-            success: false,
-            message: "Assessment sub-group is inactive or deleted",
-          });
-        }
-
-        if (newSubGroup.groupId !== targetGroupId) {
-          return res.status(400).json({
-            success: false,
-            message: "Sub-group does not belong to the specified group",
-          });
-        }
+      if (targetSubGroup.groupId !== targetGroupId) {
+        return res.status(400).json({
+          success: false,
+          message: "Sub-group does not belong to the specified group",
+        });
       }
     }
 
@@ -79,7 +79,7 @@ export const updateAssessmentOptionScore = async (
       data: {
         ...(optionId && { optionId }),
         ...(groupId && { groupId }),
-        subGroupId: subGroupId !== undefined ? subGroupId : existing.subGroupId,
+        subGroupId: resolvedSubGroupId,
         score: score !== undefined ? Number(score) : existing.score,
       },
     });

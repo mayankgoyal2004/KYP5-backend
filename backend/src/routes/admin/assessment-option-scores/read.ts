@@ -12,7 +12,7 @@ export const getAssessmentOptionScores = async (
 ) => {
   try {
     const { skip, take, page, limit, search } = getPaginationData(req.query);
-    const { optionId, groupId, subGroupId } = req.query;
+    const { optionId, groupId, subGroupId, testId } = req.query;
 
     const where: any = {};
 
@@ -26,6 +26,24 @@ export const getAssessmentOptionScores = async (
 
     if (subGroupId) {
       where.subGroupId = subGroupId as string;
+    }
+
+    if (testId) {
+      where.option = {
+        question: {
+          testId: testId as string,
+        },
+      };
+    }
+
+    if (search && String(search).trim()) {
+      const q = String(search).trim();
+      where.OR = [
+        { option: { text: { contains: q, mode: "insensitive" } } },
+        { option: { question: { text: { contains: q, mode: "insensitive" } } } },
+        { group: { name: { contains: q, mode: "insensitive" } } },
+        { subGroup: { name: { contains: q, mode: "insensitive" } } },
+      ];
     }
 
     const [scores, total] = await Promise.all([
@@ -55,6 +73,12 @@ export const getAssessmentOptionScores = async (
                 select: {
                   id: true,
                   text: true,
+                  test: {
+                    select: {
+                      id: true,
+                      title: true,
+                    },
+                  },
                 },
               },
             },

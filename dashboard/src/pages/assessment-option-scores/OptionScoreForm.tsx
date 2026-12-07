@@ -138,7 +138,13 @@ export default function OptionScoreFormPage() {
                       <SelectContent>
                         {options.map((opt: any) => (
                           <SelectItem key={opt.id} value={opt.id}>
-                            {opt.text || opt.id}
+                            <span className="font-medium">{opt.text || opt.id}</span>
+                            {opt.question?.text ? (
+                              <span className="text-muted-foreground ml-1.5 text-xs">
+                                — {opt.question.text.slice(0, 60)}
+                                {opt.question.text.length > 60 ? "…" : ""}
+                              </span>
+                            ) : null}
                           </SelectItem>
                         ))}
                       </SelectContent>
