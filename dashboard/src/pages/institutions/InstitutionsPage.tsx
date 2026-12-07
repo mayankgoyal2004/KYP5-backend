@@ -102,17 +102,17 @@ export default function InstitutionsPage() {
               </div>
             </div>
 
-            <div className="rounded-md border">
+            <div className="rounded-md border overflow-x-auto">
               <table className="w-full text-sm text-left">
                 <thead className="bg-muted/50 text-muted-foreground">
                   <tr>
-                    <th className="px-4 py-3 font-medium">Logo</th>
-                    <th className="px-4 py-3 font-medium">Institution Name</th>
-                    <th className="px-4 py-3 font-medium">Referral Code</th>
-                    <th className="px-4 py-3 font-medium">Contact Details</th>
-                    <th className="px-4 py-3 font-medium">Status</th>
-                    <th className="px-4 py-3 font-medium">Created At</th>
-                    <th className="px-4 py-3 font-medium text-right">Actions</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">Logo</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">Institution Name</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">Referral Code</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">Contact Details</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">Status</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">Created At</th>
+                    <th className="px-4 py-3 font-medium text-right whitespace-nowrap">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
@@ -155,12 +155,18 @@ export default function InstitutionsPage() {
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-3 font-semibold text-foreground">
-                          {inst.name}
+                        <td className="px-4 py-3 font-semibold text-foreground max-w-[200px]">
+                          <div className="truncate" title={inst.name}>
+                            {inst.name}
+                          </div>
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-1.5">
-                            <Badge variant="secondary" className="font-mono tracking-wider px-2 py-0.5 shadow-none">
+                            <Badge
+                              variant="secondary"
+                              className="font-mono tracking-wider px-2 py-0.5 shadow-none max-w-[160px] truncate block"
+                              title={inst.referralCode}
+                            >
                               {inst.referralCode}
                             </Badge>
                             <Button
@@ -181,21 +187,23 @@ export default function InstitutionsPage() {
                             </Button>
                           </div>
                         </td>
-                        <td className="px-4 py-3 space-y-1">
+                        <td className="px-4 py-3 space-y-1 max-w-[220px]">
                           {inst.email && (
                             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                              <Mail className="h-3.5 w-3.5" />
-                              {inst.email}
+                              <Mail className="h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate" title={inst.email}>
+                                {inst.email}
+                              </span>
                             </div>
                           )}
                           {(inst.phone1 || inst.phone2) && (
                             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                              <Phone className="h-3.5 w-3.5" />
-                              {inst.phone1 || inst.phone2}
+                              <Phone className="h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate">{inst.phone1 || inst.phone2}</span>
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3 whitespace-nowrap">
                           {inst.isActive ? (
                             <Badge className="bg-emerald-500/10 text-emerald-600 border-none items-center gap-1 shadow-none">
                               <div className="h-1 w-1 rounded-full bg-emerald-600" />{" "}
@@ -211,10 +219,10 @@ export default function InstitutionsPage() {
                             </Badge>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-muted-foreground text-xs">
+                        <td className="px-4 py-3 text-muted-foreground text-xs whitespace-nowrap">
                           {format(new Date(inst.createdAt), "dd MMM yyyy")}
                         </td>
-                        <td className="px-4 py-3 text-right">
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
                           <div className="flex justify-end gap-1.5">
                             <PermissionGate module="institutions" action="update">
                               <Button

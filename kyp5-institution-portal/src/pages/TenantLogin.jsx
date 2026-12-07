@@ -19,6 +19,14 @@ import { useTheme } from "next-themes";
 import { getImageUrl } from "../lib/utils";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "../components/ui/dialog";
+import api from "../lib/api";
 import { toast } from "sonner";
 
 export default function TenantLogin() {
@@ -31,6 +39,79 @@ export default function TenantLogin() {
   const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  // Forgot password modal state
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotStep, setForgotStep] = useState("request");
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetOtp, setResetOtp] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotError, setForgotError] = useState("");
+
+  const openForgotModal = () => {
+    setResetEmail(email || "");
+    setResetOtp("");
+    setNewPassword("");
+    setConfirmNewPassword("");
+    setForgotError("");
+    setForgotStep("request");
+    setForgotOpen(true);
+  };
+
+  const handleRequestOtp = async (e) => {
+    e.preventDefault();
+    setForgotError("");
+    const trimmed = resetEmail.trim();
+    if (!trimmed) {
+      setForgotError("Please enter your institution email address.");
+      return;
+    }
+    setForgotLoading(true);
+    try {
+      const res = await api.post("/institution/auth/forgot-password", { email: trimmed });
+      toast.success(res.data?.message || "Password reset OTP sent to your email.");
+      setForgotStep("reset");
+    } catch (err) {
+      setForgotError(err?.response?.data?.message || "Failed to send reset OTP.");
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    setForgotError("");
+    if (!/^\d{6}$/.test(resetOtp.trim())) {
+      setForgotError("Please enter the 6-digit OTP.");
+      return;
+    }
+    if (newPassword.length < 6 || !/[A-Z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+      setForgotError("Password must be at least 6 characters with 1 uppercase letter and 1 number.");
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setForgotError("Passwords do not match.");
+      return;
+    }
+    setForgotLoading(true);
+    try {
+      const res = await api.post("/institution/auth/reset-password", {
+        email: resetEmail.trim(),
+        otp: resetOtp.trim(),
+        newPassword,
+      });
+      toast.success(res.data?.message || "Password reset successfully! You can now sign in.");
+      setEmail(resetEmail.trim());
+      setForgotOpen(false);
+    } catch (err) {
+      setForgotError(err?.response?.data?.message || "Failed to reset password.");
+    } finally {
+      setForgotLoading(false);
+    }
+  };
 
   const getLogo = () => {
     if (theme === "dark" && settings.brand_logo_dark_url) {
@@ -238,11 +319,7 @@ export default function TenantLogin() {
                 </label>
                 <button
                   type="button"
-                  onClick={() =>
-                    alert(
-                      "Please contact your institution coordinator or support to reset your credentials."
-                    )
-                  }
+                  onClick={openForgotModal}
                   className="text-xs font-bold text-[#145591] dark:text-blue-400 hover:underline"
                 >
                   Forgot password?
@@ -356,6 +433,162 @@ export default function TenantLogin() {
           </p>
         </div>
       </div>
+
+      {/* Forgot Password Modal */}
+      <Dialog open={forgotOpen} onOpenChange={setForgotOpen}>
+        <DialogContent className="sm:max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold">
+              {forgotStep === "request" ? "Reset Institution Password" : "Verify OTP & Set Password"}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              {forgotStep === "request"
+                ? "Enter your institution email address to receive a 6-digit verification OTP."
+                : `Enter the 6-digit OTP sent to ${resetEmail} and choose a new password.`}
+            </DialogDescription>
+          </DialogHeader>
+
+          {forgotError && (
+            <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 flex items-start gap-2.5 text-red-700 dark:text-red-300 text-xs">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-500" />
+              <span>{forgotError}</span>
+            </div>
+          )}
+
+          {forgotStep === "request" ? (
+            <form onSubmit={handleRequestOtp} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                  Institution Email
+                </label>
+                <div className="relative">
+                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                  <Input
+                    type="email"
+                    placeholder="admin@institution.edu"
+                    value={resetEmail}
+                    onChange={(e) => setResetEmail(e.target.value)}
+                    className="pl-9 rounded-xl"
+                    required
+                    disabled={forgotLoading}
+                  />
+                </div>
+              </div>
+              <Button
+                type="submit"
+                disabled={forgotLoading}
+                className="w-full h-10 rounded-xl bg-[#145591] hover:bg-[#0f4170] text-white font-semibold"
+              >
+                {forgotLoading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Sending OTP...
+                  </>
+                ) : (
+                  "Send Reset OTP"
+                )}
+              </Button>
+            </form>
+          ) : (
+            <form onSubmit={handleResetPassword} className="space-y-3.5">
+              <div className="flex items-center justify-between text-xs bg-slate-50 dark:bg-slate-800/60 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700">
+                <span className="truncate">{resetEmail}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForgotStep("request");
+                    setForgotError("");
+                  }}
+                  className="font-semibold text-[#145591] dark:text-blue-400 hover:underline shrink-0 ml-2"
+                >
+                  Change
+                </button>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                  6-Digit OTP
+                </label>
+                <Input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="Enter 6-digit OTP"
+                  value={resetOtp}
+                  onChange={(e) => setResetOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  className="rounded-xl tracking-widest font-mono"
+                  required
+                  disabled={forgotLoading}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                  New Password
+                </label>
+                <div className="relative">
+                  <Input
+                    type={showNewPassword ? "text" : "password"}
+                    placeholder="Min 6 chars, 1 uppercase, 1 number"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="pr-9 rounded-xl"
+                    required
+                    disabled={forgotLoading}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    tabIndex={-1}
+                  >
+                    {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                  Confirm New Password
+                </label>
+                <Input
+                  type="password"
+                  placeholder="Re-enter new password"
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                  className="rounded-xl"
+                  required
+                  disabled={forgotLoading}
+                />
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                <button
+                  type="button"
+                  onClick={handleRequestOtp}
+                  disabled={forgotLoading}
+                  className="text-xs font-semibold text-[#145591] dark:text-blue-400 hover:underline"
+                >
+                  Resend OTP
+                </button>
+              </div>
+
+              <Button
+                type="submit"
+                disabled={forgotLoading}
+                className="w-full h-10 rounded-xl bg-[#145591] hover:bg-[#0f4170] text-white font-semibold"
+              >
+                {forgotLoading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Resetting Password...
+                  </>
+                ) : (
+                  "Reset Password"
+                )}
+              </Button>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
