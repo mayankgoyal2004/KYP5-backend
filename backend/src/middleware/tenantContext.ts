@@ -113,3 +113,20 @@ export const resolveTenantContext = async (
     res.status(500).json({ success: false, message: "Failed to resolve tenant context" });
   }
 };
+
+/**
+ * Restrict a tenant route to specific institution membership roles.
+ */
+export const requireTenantRole = (...allowedRoles: string[]) => {
+  return (req: TenantRequest, res: Response, next: NextFunction): void => {
+    const role = req.tenant?.role;
+    if (!role || !allowedRoles.includes(role)) {
+      res.status(403).json({
+        success: false,
+        message: "Access denied: Insufficient institution role permissions",
+      });
+      return;
+    }
+    next();
+  };
+};

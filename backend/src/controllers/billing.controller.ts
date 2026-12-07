@@ -12,18 +12,38 @@ import { formatInvoice, generateInvoiceHtml } from "../utils/invoiceFormatter.js
 
 const prisma = new PrismaClient();
 
+const getRazorpayCredentials = () => {
+  const key_id = process.env.RAZORPAY_KEY_ID;
+  const key_secret = process.env.RAZORPAY_KEY_SECRET;
+  if (!key_id || !key_secret) {
+    throw new Error("Razorpay credentials (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET) are not configured");
+  }
+  return { key_id, key_secret };
+};
+
 const getRazorpayInstance = () => {
-  const key_id = process.env.RAZORPAY_KEY_ID || "rzp_live_Rc1ddOAyZ8Oj9P";
-  const key_secret = process.env.RAZORPAY_KEY_SECRET || "OnUtNgUm0NeDU4mIiCDJb0sR";
+  const { key_id, key_secret } = getRazorpayCredentials();
   return new Razorpay({ key_id, key_secret });
 };
 
+const verifyHmacSignature = (orderId: string, paymentId: string, signature: string, secret: string): boolean => {
+  const expected = crypto
+    .createHmac("sha256", secret)
+    .update(`${orderId}|${paymentId}`)
+    .digest("hex");
+  const expectedBuf = Buffer.from(expected, "utf8");
+  const receivedBuf = Buffer.from(String(signature), "utf8");
+  return expectedBuf.length === receivedBuf.length && crypto.timingSafeEqual(expectedBuf, receivedBuf);
+};
+
 const getInstitutionId = (req: Request): string | undefined => {
+  const userRole = (req as any).user?.role;
+  const isPlatformAdmin = userRole === "SUPER_ADMIN" || userRole === "ADMIN";
   return (
     (req as any).tenant?.institutionId ||
     (req as any).tenantId ||
     (req as any).user?.institutionId ||
-    (req.headers["x-tenant-id"] as string)
+    (isPlatformAdmin ? (req.headers["x-tenant-id"] as string) : undefined)
   );
 };
 
@@ -283,12 +303,19 @@ export const createInstitutionCheckout = async (req: Request, res: Response): Pr
       });
     } catch (rzpErr: any) {
       console.error("Razorpay order creation error:", rzpErr);
-      // Fallback order ID if Razorpay network issue occurs during testing
-      razorpayOrder = {
-        id: `order_dev_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`,
-        amount: amountInPaise,
-        currency: "INR",
-      };
+      if (process.env.NODE_ENV === "test") {
+        razorpayOrder = {
+          id: `order_dev_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`,
+          amount: amountInPaise,
+          currency: "INR",
+        };
+      } else {
+        res.status(502).json({
+          success: false,
+          message: "Payment gateway unavailable. Unable to create checkout order.",
+        });
+        return;
+      }
     }
 
     const order = await prisma.paymentOrder.create({
@@ -322,7 +349,7 @@ export const createInstitutionCheckout = async (req: Request, res: Response): Pr
         planCode: plan.code,
         billingCycle,
         institutionName: institution.name,
-        key: process.env.RAZORPAY_KEY_ID || "rzp_live_Rc1ddOAyZ8Oj9P",
+        key: getRazorpayCredentials().key_id,
       },
     });
   } catch (error: any) {
@@ -364,16 +391,12 @@ export const verifyInstitutionPayment = async (req: Request, res: Response): Pro
       return;
     }
 
-    const secret = process.env.RAZORPAY_KEY_SECRET || "OnUtNgUm0NeDU4mIiCDJb0sR";
+    const { key_secret: secret } = getRazorpayCredentials();
     let isVerified = false;
 
     if (rzpSignature && rzpPaymentId) {
-      const expectedSignature = crypto
-        .createHmac("sha256", secret)
-        .update(`${rzpOrderId}|${rzpPaymentId}`)
-        .digest("hex");
-      isVerified = expectedSignature === rzpSignature;
-    } else if (process.env.NODE_ENV === "development") {
+      isVerified = verifyHmacSignature(rzpOrderId, rzpPaymentId, rzpSignature, secret);
+    } else if (process.env.NODE_ENV === "test") {
       isVerified = true;
     }
 
@@ -382,7 +405,7 @@ export const verifyInstitutionPayment = async (req: Request, res: Response): Pro
         where: { orderId: rzpOrderId },
         data: { status: PaymentOrderStatus.FAILED },
       });
-      res.status(400).json({ success: false, message: "Invalid payment signature verification" });
+      res.status(400).json({ success: false, message: "Invalid or missing payment signature verification" });
       return;
     }
 
@@ -731,6 +754,12 @@ export const getInstitutionInvoicePrintHtml = async (req: Request, res: Response
       return;
     }
 
+    const tenantInstitutionId = getInstitutionId(req);
+    if (!tenantInstitutionId || invoice.institutionId !== tenantInstitutionId) {
+      res.status(403).send("Access denied");
+      return;
+    }
+
     const matchingOrder =
       invoice.paymentOrder ||
       (invoice.orderId
@@ -791,11 +820,19 @@ export const createStudentTestCheckout = async (req: Request, res: Response): Pr
       });
     } catch (rzpErr: any) {
       console.error("Razorpay student test checkout error:", rzpErr);
-      razorpayOrder = {
-        id: `order_test_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`,
-        amount: amountInPaise,
-        currency: "INR",
-      };
+      if (process.env.NODE_ENV === "test") {
+        razorpayOrder = {
+          id: `order_test_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`,
+          amount: amountInPaise,
+          currency: "INR",
+        };
+      } else {
+        res.status(502).json({
+          success: false,
+          message: "Payment gateway unavailable. Unable to create checkout order.",
+        });
+        return;
+      }
     }
 
     const order = await prisma.paymentOrder.create({
@@ -821,7 +858,7 @@ export const createStudentTestCheckout = async (req: Request, res: Response): Pr
         amount: razorpayOrder.amount,
         currency: order.currency,
         testTitle: test.title,
-        key: process.env.RAZORPAY_KEY_ID || "rzp_live_Rc1ddOAyZ8Oj9P",
+        key: getRazorpayCredentials().key_id,
       },
     });
   } catch (error: any) {
@@ -951,12 +988,20 @@ export const createQuotaTopUpCheckout = async (req: Request, res: Response): Pro
         },
       });
     } catch (e: any) {
-      console.warn("Razorpay API failed, creating mock topup order:", e.message);
-      razorpayOrder = {
-        id: `order_topup_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`,
-        amount: amountInPaise,
-        currency: "INR",
-      };
+      console.error("Razorpay topup order creation failed:", e.message);
+      if (process.env.NODE_ENV === "test") {
+        razorpayOrder = {
+          id: `order_topup_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`,
+          amount: amountInPaise,
+          currency: "INR",
+        };
+      } else {
+        res.status(502).json({
+          success: false,
+          message: "Payment gateway unavailable. Unable to create quota top-up order.",
+        });
+        return;
+      }
     }
 
     const topUpOrder = await prisma.$transaction(async (tx) => {
@@ -1001,7 +1046,7 @@ export const createQuotaTopUpCheckout = async (req: Request, res: Response): Pro
         currency: "INR",
         seatsPurchased: seatsCount,
         ratePerSeat,
-        key: process.env.RAZORPAY_KEY_ID || "rzp_live_Rc1ddOAyZ8Oj9P",
+        key: getRazorpayCredentials().key_id,
       },
     });
   } catch (error: any) {
@@ -1042,22 +1087,22 @@ export const verifyQuotaTopUpPayment = async (req: Request, res: Response): Prom
       return;
     }
 
-    // Verify HMAC signature if live credentials
-    const secret = process.env.RAZORPAY_KEY_SECRET || "OnUtNgUm0NeDU4mIiCDJb0sR";
-    if (signature && paymentId && !orderId.startsWith("order_topup_")) {
-      const generatedSignature = crypto
-        .createHmac("sha256", secret)
-        .update(`${orderId}|${paymentId}`)
-        .digest("hex");
-
-      if (generatedSignature !== signature) {
-        res.status(400).json({ success: false, message: "Invalid payment signature" });
-        return;
-      }
+    // Strictly verify HMAC-SHA256 signature
+    const { key_secret: secret } = getRazorpayCredentials();
+    let isVerified = false;
+    if (signature && paymentId) {
+      isVerified = verifyHmacSignature(orderId, paymentId, signature, secret);
+    } else if (process.env.NODE_ENV === "test") {
+      isVerified = true;
     }
 
-    const finalPaymentId = paymentId || `pay_mock_${Date.now()}`;
-    const finalSignature = signature || "mock_signature";
+    if (!isVerified) {
+      res.status(400).json({ success: false, message: "Invalid or missing payment signature" });
+      return;
+    }
+
+    const finalPaymentId = paymentId;
+    const finalSignature = signature;
     const ratePerSeat = Math.round((topUpOrder.amount / (topUpOrder.seatsPurchased || 1)) * 100) / 100;
 
     // Apply seats atomically to InstitutionSubscription and link PaymentOrder + Invoice

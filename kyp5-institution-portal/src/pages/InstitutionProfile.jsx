@@ -146,6 +146,10 @@ export default function InstitutionProfile() {
     }
 
     if (formData.newPassword) {
+      if (!formData.currentPassword) {
+        toast.error("Current password is required to change your password.");
+        return;
+      }
       if (formData.newPassword.length < 6) {
         toast.error("New password must be at least 6 characters long.");
         return;

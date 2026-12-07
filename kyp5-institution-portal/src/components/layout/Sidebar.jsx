@@ -83,21 +83,28 @@ export function Sidebar({ collapsed, setCollapsed }) {
     },
   ];
 
+  const userRole = typeof user?.role === "string" ? user.role : user?.role?.name || "";
+  const isAdminRole = ["INSTITUTION_OWNER", "INSTITUTION_ADMIN", "SUPER_ADMIN"].includes(userRole);
+
   const assessmentItems = [
     { label: "Student Directory", icon: Users, href: "/students" },
     { label: "Custom Tests", icon: FileQuestion, href: "/tests" },
-    { label: "Report Templates", icon: FileText, href: "/report-templates" },
+    ...(isAdminRole
+      ? [{ label: "Report Templates", icon: FileText, href: "/report-templates" }]
+      : []),
     { label: "Student Counseling", icon: GraduationCap, href: "/counseling" },
   ];
 
-  const adminItems = [
-    { label: "Staff & Counselors", icon: UsersRound, href: "/staff" },
-    { label: "Subscription & Seats", icon: CreditCard, href: "/billing" },
-  ];
+  const adminItems = isAdminRole
+    ? [
+        { label: "Staff & Counselors", icon: UsersRound, href: "/staff" },
+        { label: "Subscription & Seats", icon: CreditCard, href: "/billing" },
+      ]
+    : [];
 
-  const bottomItems = [
-    { label: "Institution Profile", icon: Building2, href: "/profile" },
-  ];
+  const bottomItems = isAdminRole
+    ? [{ label: "Institution Profile", icon: Building2, href: "/profile" }]
+    : [];
 
   const renderNavItem = (item) => {
     const isActive =

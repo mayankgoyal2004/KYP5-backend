@@ -434,7 +434,16 @@ export const sendInstitutionMessage = async (req: TenantRequest, res: Response):
     }
 
     let activeTicketId = ticketId;
-    if (!activeTicketId) {
+    if (activeTicketId) {
+      const ownedTicket = await prisma.supportTicket.findFirst({
+        where: { id: activeTicketId, institutionId },
+        select: { id: true },
+      });
+      if (!ownedTicket) {
+        res.status(404).json({ success: false, message: "Support ticket not found for this institution" });
+        return;
+      }
+    } else {
       const activeTicket = await prisma.supportTicket.findFirst({
         where: { institutionId },
         orderBy: { createdAt: "desc" },

@@ -19,7 +19,7 @@ import {
   ExternalLink,
   Sparkles,
 } from "lucide-react";
-import { formatDate } from "../../lib/utils";
+import { formatDate, openInstitutionInvoicePrint } from "../../lib/utils";
 import { toast } from "sonner";
 
 export default function InvoiceReceiptModal({ invoice, isOpen, onClose }) {
@@ -53,10 +53,7 @@ export default function InvoiceReceiptModal({ invoice, isOpen, onClose }) {
   };
 
   const handleOpenPrintSlip = () => {
-    const backendUrl = import.meta.env.VITE_API_URL || "/api";
-    const token = localStorage.getItem("tenantToken");
-    const url = `${backendUrl}/institution/billing/invoices/${invoice.id}/print${token ? `?token=${encodeURIComponent(token)}` : ""}`;
-    window.open(url, "_blank");
+    openInstitutionInvoicePrint(invoice?.id);
   };
 
   return (

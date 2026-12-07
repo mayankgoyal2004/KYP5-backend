@@ -3,7 +3,11 @@ import { Request, Response, NextFunction } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import prisma from "../../../lib/prisma.js";
-import { generateAccessToken, verifyAccessToken } from "../../../lib/jwt.js";
+import {
+  generateAccessToken,
+  verifyAccessToken,
+  verifyAccessTokenAllowExpired,
+} from "../../../lib/jwt.js";
 import {
   createAuditLog,
   getRequestMeta,
@@ -580,13 +584,18 @@ router.post(
       const decoded = verifyAccessToken(token);
       userId = decoded.id;
     } catch (err: any) {
-      // If token expired, allow renewal within a 14-day grace window
-      const decodedUnverified = jwt.decode(token) as any;
-      if (decodedUnverified?.id && decodedUnverified?.exp) {
-        const expiredSecondsAgo = Date.now() / 1000 - decodedUnverified.exp;
-        // 14 days grace period for seamless student renewal
-        if (expiredSecondsAgo < 14 * 24 * 3600) {
-          userId = decodedUnverified.id;
+      // If token expired, cryptographically verify signature before checking 14-day grace window
+      if (err?.name === "TokenExpiredError") {
+        try {
+          const decodedVerified = verifyAccessTokenAllowExpired(token);
+          if (decodedVerified?.id && decodedVerified?.exp) {
+            const expiredSecondsAgo = Date.now() / 1000 - decodedVerified.exp;
+            if (expiredSecondsAgo >= 0 && expiredSecondsAgo < 14 * 24 * 3600) {
+              userId = decodedVerified.id;
+            }
+          }
+        } catch {
+          userId = null;
         }
       }
     }

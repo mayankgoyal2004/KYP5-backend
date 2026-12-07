@@ -24,6 +24,7 @@ import {
 import { io, Socket } from "socket.io-client";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
+import { TokenStorage } from "@/lib/auth";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -135,7 +136,11 @@ export default function LiveSupportCenterPage() {
 
   // 1. Initialize Socket.IO connection
   useEffect(() => {
+    const token = TokenStorage.getAccessToken();
+    if (!token) return;
+
     const newSocket = io(socketBaseUrl, {
+      auth: { token },
       transports: ["websocket", "polling"],
       reconnectionAttempts: 10,
     });

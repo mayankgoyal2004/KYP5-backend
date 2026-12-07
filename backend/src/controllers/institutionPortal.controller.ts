@@ -29,25 +29,105 @@ export const getTenantDashboard = async (req: TenantRequest, res: Response): Pro
       isDeleted: false,
     };
 
-    const [institution, subscription, studentCount, completedTestsCount, counselingCount, recentStudents] =
-      await Promise.all([
-        prisma.institution.findUnique({ where: { id: institutionId } }),
-        prisma.institutionSubscription.findUnique({
-          where: { institutionId },
-          include: { plan: true },
-        }),
-        prisma.user.count({ where: studentWhere }),
-        prisma.testAttempt.count({
-          where: { user: studentWhere, status: "COMPLETED" },
-        }),
-        prisma.counselingLog.count({ where: { institutionId } }),
-        prisma.user.findMany({
-          where: studentWhere,
-          take: 5,
-          orderBy: { createdAt: "desc" },
-          select: { id: true, name: true, email: true, createdAt: true },
-        }),
-      ]);
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+
+    const [
+      institution,
+      subscription,
+      studentCount,
+      studentsThisMonth,
+      totalAttemptsCount,
+      completedTestsCount,
+      counselingCount,
+      recentStudents,
+      recentStudentDates,
+      recentAttemptRecords,
+      completedSnapshots,
+    ] = await Promise.all([
+      prisma.institution.findUnique({ where: { id: institutionId } }),
+      prisma.institutionSubscription.findUnique({
+        where: { institutionId },
+        include: { plan: true },
+      }),
+      prisma.user.count({ where: studentWhere }),
+      prisma.user.count({
+        where: { ...studentWhere, createdAt: { gte: monthStart } },
+      }),
+      prisma.testAttempt.count({
+        where: { user: studentWhere },
+      }),
+      prisma.testAttempt.count({
+        where: { user: studentWhere, status: "COMPLETED" },
+      }),
+      prisma.counselingLog.count({ where: { institutionId } }),
+      prisma.user.findMany({
+        where: studentWhere,
+        take: 5,
+        orderBy: { createdAt: "desc" },
+        select: { id: true, name: true, email: true, createdAt: true },
+      }),
+      prisma.user.findMany({
+        where: { ...studentWhere, createdAt: { gte: sixMonthsAgo } },
+        select: { createdAt: true },
+      }),
+      prisma.testAttempt.findMany({
+        where: { user: studentWhere, createdAt: { gte: sixMonthsAgo } },
+        select: { createdAt: true, status: true },
+      }),
+      prisma.assessmentResultSnapshot.findMany({
+        where: {
+          attempt: { user: studentWhere, status: "COMPLETED" },
+        },
+        select: { primaryGroup: true },
+      }),
+    ]);
+
+    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const monthBuckets: Array<{ key: string; month: string; students: number; tests: number }> = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      monthBuckets.push({
+        key: `${d.getFullYear()}-${d.getMonth()}`,
+        month: monthNames[d.getMonth()],
+        students: 0,
+        tests: 0,
+      });
+    }
+    const bucketMap = new Map(monthBuckets.map((b) => [b.key, b]));
+    for (const u of recentStudentDates) {
+      const d = new Date(u.createdAt);
+      const b = bucketMap.get(`${d.getFullYear()}-${d.getMonth()}`);
+      if (b) b.students += 1;
+    }
+    for (const a of recentAttemptRecords) {
+      const d = new Date(a.createdAt);
+      const b = bucketMap.get(`${d.getFullYear()}-${d.getMonth()}`);
+      if (b) b.tests += 1;
+    }
+
+    const streamCounts = new Map<string, { name: string; value: number; color: string }>();
+    const streamPalette = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899"];
+    for (const snap of completedSnapshots) {
+      const pg = snap.primaryGroup as any;
+      const name = pg?.name || "Unclassified";
+      const existing = streamCounts.get(name);
+      if (existing) {
+        existing.value += 1;
+      } else {
+        streamCounts.set(name, {
+          name,
+          value: 1,
+          color: pg?.color || streamPalette[streamCounts.size % streamPalette.length],
+        });
+      }
+    }
+
+    const completionRate =
+      totalAttemptsCount > 0
+        ? Math.round((completedTestsCount / totalAttemptsCount) * 100)
+        : 0;
 
     const publicWebsiteUrl = (
       process.env.PUBLIC_WEBSITE_URL ||
@@ -75,8 +155,19 @@ export const getTenantDashboard = async (req: TenantRequest, res: Response): Pro
         },
         metrics: {
           totalStudents: studentCount,
+          studentsThisMonth,
           completedTests: completedTestsCount,
+          totalAttempts: totalAttemptsCount,
+          completionRate,
           counselingSessions: counselingCount,
+        },
+        charts: {
+          enrollmentChartData: monthBuckets.map(({ month, students, tests }) => ({
+            month,
+            students,
+            tests,
+          })),
+          streamDistributionData: Array.from(streamCounts.values()),
         },
         recentStudents,
       },
@@ -262,6 +353,15 @@ export const createTenantCounselingLog = async (req: TenantRequest, res: Respons
 
     if (!studentId || !remarks) {
       res.status(400).json({ success: false, message: "Student ID and remarks are required" });
+      return;
+    }
+
+    const student = await prisma.user.findFirst({
+      where: { id: studentId, institutionId },
+      select: { id: true },
+    });
+    if (!student) {
+      res.status(404).json({ success: false, message: "Student not found in your institution roster" });
       return;
     }
 
@@ -461,17 +561,23 @@ export const updateTenantProfile = async (req: TenantRequest, res: Response): Pr
 
     // Handle password change if requested
     if (newPassword && userId) {
+      if (!currentPassword) {
+        res.status(400).json({ success: false, message: "Current password is required to change your password." });
+        return;
+      }
+      if (String(newPassword).length < 6) {
+        res.status(400).json({ success: false, message: "New password must be at least 6 characters long." });
+        return;
+      }
       const user = await prisma.user.findUnique({ where: { id: userId } });
       if (!user) {
         res.status(404).json({ success: false, message: "Admin user not found" });
         return;
       }
-      if (currentPassword) {
-        const isMatch = await bcrypt.compare(currentPassword, user.password);
-        if (!isMatch) {
-          res.status(400).json({ success: false, message: "Current password is incorrect." });
-          return;
-        }
+      const isMatch = await bcrypt.compare(currentPassword, user.password);
+      if (!isMatch) {
+        res.status(400).json({ success: false, message: "Current password is incorrect." });
+        return;
       }
       const hashedNew = await bcrypt.hash(newPassword, 10);
       await prisma.user.update({
@@ -631,8 +737,13 @@ export const getTenantStaff = async (req: TenantRequest, res: Response): Promise
 export const createTenantStaff = async (req: TenantRequest, res: Response): Promise<void> => {
   try {
     const institutionId = req.tenant?.institutionId;
+    const callerRole = req.tenant?.role;
     if (!institutionId) {
       res.status(403).json({ success: false, message: "Tenant context missing" });
+      return;
+    }
+    if (!["INSTITUTION_OWNER", "INSTITUTION_ADMIN"].includes(callerRole || "")) {
+      res.status(403).json({ success: false, message: "Only institution admins or owners can add staff" });
       return;
     }
 
@@ -672,6 +783,10 @@ export const createTenantStaff = async (req: TenantRequest, res: Response): Prom
 
     const validRoles = ["INSTITUTION_OWNER", "INSTITUTION_ADMIN", "COUNSELOR", "TEACHER", "STAFF"];
     const assignedRole = validRoles.includes(role) ? role : "STAFF";
+    if (assignedRole === "INSTITUTION_OWNER" && callerRole !== "INSTITUTION_OWNER") {
+      res.status(403).json({ success: false, message: "Only an Institution Owner can create another Owner" });
+      return;
+    }
 
     const membership = await prisma.$transaction(async (tx) => {
       let staffUser = user;
@@ -768,8 +883,13 @@ export const createTenantStaff = async (req: TenantRequest, res: Response): Prom
 export const updateTenantStaff = async (req: TenantRequest, res: Response): Promise<void> => {
   try {
     const institutionId = req.tenant?.institutionId;
+    const callerRole = req.tenant?.role;
     if (!institutionId) {
       res.status(403).json({ success: false, message: "Tenant context missing" });
+      return;
+    }
+    if (!["INSTITUTION_OWNER", "INSTITUTION_ADMIN"].includes(callerRole || "")) {
+      res.status(403).json({ success: false, message: "Only institution admins or owners can update staff" });
       return;
     }
 
@@ -791,6 +911,10 @@ export const updateTenantStaff = async (req: TenantRequest, res: Response): Prom
 
     const validRoles = ["INSTITUTION_OWNER", "INSTITUTION_ADMIN", "COUNSELOR", "TEACHER", "STAFF"];
     const newRole = role && validRoles.includes(role) ? role : membership.role;
+    if ((membership.role === "INSTITUTION_OWNER" || newRole === "INSTITUTION_OWNER") && callerRole !== "INSTITUTION_OWNER") {
+      res.status(403).json({ success: false, message: "Only an Institution Owner can modify or assign the Owner role" });
+      return;
+    }
     const newStatus = status || membership.status;
 
     let hashedPassword = undefined;

@@ -42,11 +42,11 @@ const router = Router();
 // ─── Public/Semi-Public ────────
 router.use("/auth", authRoutes);
 router.use("/billing/plans", billingRoutes); // Allow plan viewing
-router.get("/subscriptions/invoices/:id/print", getAdminInvoicePrintHtml);
 
 // ─── Protected: All routes below require platform admin auth ───────────
 router.use(authenticate, requireActiveUser, adminOnly);
 
+router.get("/subscriptions/invoices/:id/print", getAdminInvoicePrintHtml);
 router.use("/billing", billingRoutes);
 
 // Core

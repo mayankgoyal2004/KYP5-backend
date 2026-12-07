@@ -239,6 +239,13 @@ export default function StudentRoster() {
     e.preventDefault();
     setFormError("");
 
+    if (availableSeats <= 0) {
+      setFormError(
+        `Seat quota limit reached (${usedSeats}/${seatLimit}). Please upgrade or buy additional seats under Subscription & Seats.`
+      );
+      return;
+    }
+
     if (!formData.name.trim() || formData.name.trim().length < 2) {
       setFormError("Student full name must be at least 2 characters.");
       return;
@@ -415,6 +422,20 @@ export default function StudentRoster() {
 
     if (rows.length === 0) {
       setImportError("No valid student rows found. Please ensure format: Name, Email, Phone, Batch.");
+      return;
+    }
+
+    if (availableSeats <= 0) {
+      setImportError(
+        `Seat quota limit reached (${usedSeats}/${seatLimit}). Please purchase additional seats under Subscription & Seats before importing.`
+      );
+      return;
+    }
+
+    if (rows.length > availableSeats) {
+      setImportError(
+        `Only ${availableSeats} seat(s) remaining out of ${seatLimit}, but CSV has ${rows.length} students. Please reduce the batch or purchase more seats.`
+      );
       return;
     }
 

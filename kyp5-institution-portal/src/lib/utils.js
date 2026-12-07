@@ -1,5 +1,7 @@
 import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { toast } from "sonner";
+import api from "./api";
 
 export function cn(...inputs) {
   return twMerge(clsx(inputs));
@@ -58,4 +60,22 @@ export function getImageUrl(path) {
     : `/${normalizedPath}`;
 
   return `${backendOrigin}${cleanPath}`;
+}
+
+/**
+ * Fetch an institution invoice's printable HTML via authenticated Authorization header
+ * and open it in a new tab as a Blob URL so JWTs never appear in URLs or logs.
+ */
+export async function openInstitutionInvoicePrint(invoiceId) {
+  if (!invoiceId) return;
+  try {
+    const res = await api.get(`/institution/billing/invoices/${invoiceId}/print`, {
+      responseType: "text",
+    });
+    const blobUrl = URL.createObjectURL(new Blob([res.data], { type: "text/html" }));
+    window.open(blobUrl, "_blank");
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+  } catch (err) {
+    toast.error(err?.response?.data?.message || "Failed to load printable invoice");
+  }
 }

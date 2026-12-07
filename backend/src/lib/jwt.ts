@@ -26,3 +26,14 @@ export function generateAccessToken(
 export function verifyAccessToken(token: string): AccessTokenPayload {
   return jwt.verify(token, env.JWT_SECRET) as AccessTokenPayload;
 }
+
+/**
+ * Verify Access Token signature while allowing expired tokens (for bounded refresh grace window)
+ */
+export function verifyAccessTokenAllowExpired(
+  token: string,
+): AccessTokenPayload & { exp?: number } {
+  return jwt.verify(token, env.JWT_SECRET, {
+    ignoreExpiration: true,
+  }) as AccessTokenPayload & { exp?: number };
+}

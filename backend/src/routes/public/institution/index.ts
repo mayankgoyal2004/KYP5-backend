@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from "express";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
+import { z } from "zod";
 import prisma from "../../../lib/prisma.js";
 import { generateAccessToken } from "../../../lib/jwt.js";
 import { ApiError } from "../../../utils/ApiError.js";
@@ -8,17 +9,30 @@ import ApiResponse from "../../../utils/ApiResponse.js";
 
 const router = Router();
 
+const publicRegisterSchema = z.object({
+  name: z.string().trim().min(2, "Institution name must be at least 2 characters").max(120),
+  email: z.string().trim().email("Please provide a valid email address").transform((v) => v.toLowerCase()),
+  phone: z.string().trim().max(25).optional(),
+  password: z.string().min(6, "Password must be at least 6 characters").max(128),
+  customReferralCode: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9_-]{3,24}$/, "Referral code must be 3-24 alphanumeric characters")
+    .optional()
+    .or(z.literal("")),
+});
+
 /**
  * 1. POST /api/public/institution/register
  * Self-Service Institution Onboarding (Public Web Flow)
  */
 router.post("/register", async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const { name, email, phone, password, planCode = "SILVER", customReferralCode } = req.body;
-
-    if (!name || !email || !password) {
-      throw ApiError.badRequest("Institution name, owner email, and password are required.");
+    const parsed = publicRegisterSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw ApiError.badRequest(parsed.error.issues[0]?.message || "Invalid registration details.");
     }
+    const { name, email, phone, password, customReferralCode } = parsed.data;
 
     // Check if owner email exists
     const existingUser = await prisma.user.findUnique({ where: { email } });
@@ -52,30 +66,32 @@ router.post("/register", async (req: Request, res: Response, next: NextFunction)
 
     // Transactional multi-tenant creation
     const result = await prisma.$transaction(async (tx) => {
-      // Retrieve or create plan inside transaction
+      // Self-service registration always starts on the starter/trial tier — never grant paid Enterprise/Gold for free
       let plan = await tx.subscriptionPlan.findFirst({
-        where: { code: (planCode as any) || "SILVER" },
+        where: { code: "BRONZE" },
       });
 
       if (!plan) {
-        plan = await tx.subscriptionPlan.findFirst();
+        plan = await tx.subscriptionPlan.findFirst({
+          orderBy: { priceMonthly: "asc" },
+        });
       }
 
       if (!plan) {
         plan = await tx.subscriptionPlan.create({
           data: {
-            name: "Silver Standard Plan",
-            code: "SILVER",
-            description: "Standard institution subscription plan",
-            priceMonthly: 4999,
-            priceAnnual: 49990,
-            maxStudents: 500,
-            features: ["STUDENT_ROSTER", "ASSESSMENT_CAMPAIGNS", "COUNSELING_LOGS"],
+            name: "Starter Trial Plan",
+            code: "BRONZE",
+            description: "Starter 14-day trial institution workspace",
+            priceMonthly: 0,
+            priceAnnual: 0,
+            maxStudents: 50,
+            features: ["STUDENT_ROSTER", "ASSESSMENT_CAMPAIGNS"],
           },
         });
       }
 
-      const seatLimit = plan.maxStudents || 500;
+      const seatLimit = Math.min(plan.maxStudents || 50, 50);
 
       // Create Institution
       const institution = await tx.institution.create({
@@ -111,16 +127,16 @@ router.post("/register", async (req: Request, res: Response, next: NextFunction)
         },
       });
 
-      // Create InstitutionSubscription
+      // Create InstitutionSubscription in 14-day TRIALING status until paid checkout
       const periodEnd = new Date();
-      periodEnd.setFullYear(periodEnd.getFullYear() + 1);
+      periodEnd.setDate(periodEnd.getDate() + 14);
 
       const subscription = await tx.institutionSubscription.create({
         data: {
           institutionId: institution.id,
           planId: plan.id,
-          status: "ACTIVE",
-          billingCycle: "ANNUAL",
+          status: "TRIALING",
+          billingCycle: "MONTHLY",
           usedSeats: 0,
           seatLimit,
           currentPeriodStart: new Date(),

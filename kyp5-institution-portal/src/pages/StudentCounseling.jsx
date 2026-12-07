@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
   GraduationCap,
   MessageSquare,
@@ -25,9 +27,11 @@ import {
 } from "../components/ui/dialog";
 
 export default function StudentCounseling() {
+  const queryClient = useQueryClient();
   const [logs, setLogs] = useState([]);
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
   const [search, setSearch] = useState("");
   const [showAddModal, setShowAddModal] = useState(false);
 
@@ -44,6 +48,7 @@ export default function StudentCounseling() {
 
   const fetchLogs = async () => {
     setLoading(true);
+    setErrorMsg("");
     try {
       const res = await api.get("/institution/counseling");
       if (res.data?.success) {
@@ -51,6 +56,7 @@ export default function StudentCounseling() {
       }
     } catch (err) {
       console.error("Fetch counseling error:", err);
+      setErrorMsg(err.response?.data?.message || "Failed to load counseling records.");
       setLogs([]);
     } finally {
       setLoading(false);
@@ -72,39 +78,24 @@ export default function StudentCounseling() {
 
   const handleCreateCounseling = async (e) => {
     e.preventDefault();
-    if (!selectedStudentId || !remarks) return;
+    if (!selectedStudentId || !remarks.trim()) return;
 
     setSaving(true);
-    const selectedStudent = students.find((s) => s.id === selectedStudentId);
-
     try {
       await api.post("/institution/counseling", {
         studentId: selectedStudentId,
         recommendedStream: stream,
-        remarks,
+        remarks: remarks.trim(),
         status: "COMPLETED",
       });
+      toast.success("Counseling session logged successfully.");
       setShowAddModal(false);
       setRemarks("");
       fetchLogs();
+      queryClient.invalidateQueries({ queryKey: ["tenant-students"] });
+      queryClient.invalidateQueries({ queryKey: ["tenant-dashboard"] });
     } catch (err) {
-      alert(err.response?.data?.message || "Failed to log counseling note.");
-      setShowAddModal(false);
-      setRemarks("");
-      setLogs((prev) => [
-        {
-          id: `l_${Date.now()}`,
-          studentId: selectedStudentId,
-          studentName: selectedStudent?.name || "Student",
-          studentEmail: selectedStudent?.email || "student@school.edu",
-          schoolInstitute: selectedStudent?.schoolInstitute || "Class 10-A",
-          recommendedStream: stream,
-          remarks,
-          status: "COMPLETED",
-          sessionDate: new Date().toISOString().split("T")[0],
-        },
-        ...prev,
-      ]);
+      toast.error(err.response?.data?.message || "Failed to log counseling note.");
     } finally {
       setSaving(false);
     }

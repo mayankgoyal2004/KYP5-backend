@@ -52,9 +52,11 @@ export default function InstitutionSupportPage() {
 
   // 1. Socket.IO connection
   useEffect(() => {
-    if (!institution?.id) return;
+    const token = localStorage.getItem("tenantToken");
+    if (!institution?.id || !token) return;
 
     const newSocket = io(socketBaseUrl, {
+      auth: { token },
       transports: ["websocket", "polling"],
       reconnectionAttempts: 10,
     });

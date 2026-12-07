@@ -54,7 +54,7 @@ import {
 } from "../components/ui/card";
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
-import { formatDate } from "../lib/utils";
+import { formatDate, openInstitutionInvoicePrint } from "../lib/utils";
 import { toast } from "sonner";
 
 export default function SubscriptionBilling() {
@@ -285,8 +285,13 @@ export default function SubscriptionBilling() {
       }
 
       // 2. Configure Razorpay SDK Modal
+      const checkoutKey = orderData.key || import.meta.env.VITE_RAZORPAY_KEY_ID;
+      if (!checkoutKey) {
+        throw new Error("Payment gateway key is missing.");
+      }
+
       const options = {
-        key: orderData.key || "rzp_live_Rc1ddOAyZ8Oj9P",
+        key: checkoutKey,
         amount: orderData.amount, // in paise
         currency: orderData.currency || "INR",
         name: "KYP-5 Assessment Platform",
@@ -1036,12 +1041,7 @@ export default function SubscriptionBilling() {
                                 <Button
                                   variant="outline"
                                   size="sm"
-                                  onClick={() => {
-                                    const backendUrl = import.meta.env.VITE_API_URL || "/api";
-                                    const token = localStorage.getItem("tenantToken");
-                                    const url = `${backendUrl}/institution/billing/invoices/${inv.id}/print${token ? `?token=${encodeURIComponent(token)}` : ""}`;
-                                    window.open(url, "_blank");
-                                  }}
+                                  onClick={() => openInstitutionInvoicePrint(inv.id)}
                                   className="h-7 px-2 rounded-lg text-xs font-bold gap-1 cursor-pointer border-border hover:bg-muted text-muted-foreground"
                                   title="Print Printable Slip"
                                 >

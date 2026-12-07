@@ -534,8 +534,12 @@ router.post(
     // Create Razorpay Order for paid test
     const amountInPaise = Math.round(price * 100);
     const receipt = `rcpt_test_${Date.now().toString().slice(-8)}`;
-    const key_id = process.env.RAZORPAY_KEY_ID || "rzp_live_Rc1ddOAyZ8Oj9P";
-    const key_secret = process.env.RAZORPAY_KEY_SECRET || "OnUtNgUm0NeDU4mIiCDJb0sR";
+    const key_id = process.env.RAZORPAY_KEY_ID;
+    const key_secret = process.env.RAZORPAY_KEY_SECRET;
+
+    if (!key_id || !key_secret) {
+      throw ApiError.internal("Payment gateway is not configured on the server");
+    }
 
     let razorpayOrder: any;
     try {
@@ -552,11 +556,15 @@ router.post(
       });
     } catch (rzpErr: any) {
       console.error("Razorpay order creation error:", rzpErr);
-      razorpayOrder = {
-        id: `order_test_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`,
-        amount: amountInPaise,
-        currency: "INR",
-      };
+      if (process.env.NODE_ENV === "test") {
+        razorpayOrder = {
+          id: `order_test_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`,
+          amount: amountInPaise,
+          currency: "INR",
+        };
+      } else {
+        throw ApiError.internal("Payment gateway unavailable. Unable to create checkout order.");
+      }
     }
 
     const order = await prisma.paymentOrder.create({
@@ -620,16 +628,23 @@ router.post(
       throw ApiError.notFound("Payment order not found");
     }
 
-    const key_secret = process.env.RAZORPAY_KEY_SECRET || "OnUtNgUm0NeDU4mIiCDJb0sR";
-    let isVerified = false;
+    const key_secret = process.env.RAZORPAY_KEY_SECRET;
+    if (!key_secret) {
+      throw ApiError.internal("Payment gateway is not configured on the server");
+    }
 
+    let isVerified = false;
     if (rzpSignature && rzpPaymentId) {
       const expectedSignature = crypto
         .createHmac("sha256", key_secret)
         .update(`${rzpOrderId}|${rzpPaymentId}`)
         .digest("hex");
-      isVerified = expectedSignature === rzpSignature;
-    } else if (process.env.NODE_ENV === "development" || !rzpSignature) {
+      const expectedBuf = Buffer.from(expectedSignature, "utf8");
+      const receivedBuf = Buffer.from(String(rzpSignature), "utf8");
+      isVerified =
+        expectedBuf.length === receivedBuf.length &&
+        crypto.timingSafeEqual(expectedBuf, receivedBuf);
+    } else if (process.env.NODE_ENV === "test") {
       isVerified = true;
     }
 
@@ -638,15 +653,15 @@ router.post(
         where: { id: order.id },
         data: { status: PaymentOrderStatus.FAILED },
       });
-      throw ApiError.badRequest("Invalid payment signature verification");
+      throw ApiError.badRequest("Invalid or missing payment signature verification");
     }
 
     await prisma.paymentOrder.update({
       where: { id: order.id },
       data: {
         status: PaymentOrderStatus.PAID,
-        paymentId: rzpPaymentId || `pay_sim_${Date.now()}`,
-        signature: rzpSignature || "simulated_signature",
+        paymentId: rzpPaymentId,
+        signature: rzpSignature,
       },
     });
 

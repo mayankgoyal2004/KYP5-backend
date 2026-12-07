@@ -66,7 +66,7 @@ function AppRouter() {
       <Route
         path="/tests/new"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute allowedRoles={["INSTITUTION_OWNER", "INSTITUTION_ADMIN"]}>
             <MainLayout title="Create Assessment">
               <InstitutionTestForm />
             </MainLayout>
@@ -76,7 +76,7 @@ function AppRouter() {
       <Route
         path="/tests/:testId/edit"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute allowedRoles={["INSTITUTION_OWNER", "INSTITUTION_ADMIN"]}>
             <MainLayout title="Edit Assessment">
               <InstitutionTestForm />
             </MainLayout>
@@ -116,7 +116,7 @@ function AppRouter() {
       <Route
         path="/report-templates"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute allowedRoles={["INSTITUTION_OWNER", "INSTITUTION_ADMIN"]}>
             <MainLayout title="Report Templates">
               <ReportTemplates />
             </MainLayout>
@@ -136,7 +136,7 @@ function AppRouter() {
       <Route
         path="/staff"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute allowedRoles={["INSTITUTION_OWNER", "INSTITUTION_ADMIN"]}>
             <MainLayout title="Staff & Counselors">
               <StaffManagement />
             </MainLayout>
@@ -146,7 +146,7 @@ function AppRouter() {
       <Route
         path="/billing"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute allowedRoles={["INSTITUTION_OWNER", "INSTITUTION_ADMIN"]}>
             <MainLayout title="Subscription & Billing">
               <SubscriptionBilling />
             </MainLayout>
@@ -156,7 +156,7 @@ function AppRouter() {
       <Route
         path="/profile"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute allowedRoles={["INSTITUTION_OWNER", "INSTITUTION_ADMIN"]}>
             <MainLayout title="Institution Profile & Branding">
               <InstitutionProfile />
             </MainLayout>

@@ -59,7 +59,7 @@ export default function TenantDashboard() {
   const [copiedCode, setCopiedCode] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
 
-  const instName = data?.institution?.name || institution?.name || "St. Mary's Academy";
+  const instName = data?.institution?.name || institution?.name || "Institution Workspace";
   const referralCode = data?.institution?.referralCode || institution?.referralCode || "";
   const websiteUrl = (
     import.meta.env.VITE_PUBLIC_WEBSITE_URL ||
@@ -67,33 +67,21 @@ export default function TenantDashboard() {
   ).replace(/\/+$/, "");
   const referralUrl = data?.institution?.referralUrl || `${websiteUrl}/sign-up?ref=${referralCode}`;
 
-  const planName = data?.subscription?.planName || institution?.planName || "GOLD PLAN";
+  const planName = data?.subscription?.planName || institution?.planName || "Standard Plan";
   const usedSeats = data?.subscription?.usedSeats ?? data?.metrics?.totalStudents ?? 0;
-  const seatLimit = data?.subscription?.seatLimit ?? institution?.seatLimit ?? 500;
+  const seatLimit = data?.subscription?.seatLimit ?? institution?.seatLimit ?? 100;
   const seatPercent = seatLimit > 0 ? Math.min(Math.round((usedSeats / seatLimit) * 100), 100) : 0;
 
   const totalStudents = data?.metrics?.totalStudents ?? 0;
+  const studentsThisMonth = data?.metrics?.studentsThisMonth ?? 0;
   const completedTests = data?.metrics?.completedTests ?? 0;
+  const completionRate = data?.metrics?.completionRate ?? 0;
   const counselingSessions = data?.metrics?.counselingSessions ?? 0;
 
   const recentStudents = data?.recentStudents || [];
 
-  const enrollmentChartData = [
-    { month: "Jan", students: 45, tests: 38 },
-    { month: "Feb", students: 78, tests: 62 },
-    { month: "Mar", students: 120, tests: 105 },
-    { month: "Apr", students: 165, tests: 140 },
-    { month: "May", students: 230, tests: 195 },
-    { month: "Jun", students: 340, tests: 285 },
-  ];
-
-  const streamDistributionData = [
-    { name: "Engineering (PCM)", value: 125, color: "#3b82f6" },
-    { name: "Medical (PCB)", value: 75, color: "#10b981" },
-    { name: "Commerce & Finance", value: 80, color: "#f59e0b" },
-    { name: "Humanities & Law", value: 45, color: "#8b5cf6" },
-    { name: "Design & Media", value: 15, color: "#ec4899" },
-  ];
+  const enrollmentChartData = data?.charts?.enrollmentChartData || [];
+  const streamDistributionData = data?.charts?.streamDistributionData || [];
 
   const copyReferralLink = () => {
     if (referralUrl) {
@@ -144,7 +132,7 @@ export default function TenantDashboard() {
     {
       label: "Enrolled Students",
       value: totalStudents,
-      subtext: "+12 this month",
+      subtext: `+${studentsThisMonth} this month`,
       icon: GraduationCap,
       borderTopColor: "border-t-violet-600 dark:border-t-violet-500",
       accent: "text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-950/40",
@@ -153,7 +141,7 @@ export default function TenantDashboard() {
     {
       label: "Assessments Completed",
       value: completedTests,
-      subtext: "84% completion rate",
+      subtext: `${completionRate}% completion rate`,
       icon: CheckCircle2,
       borderTopColor: "border-t-blue-600 dark:border-t-blue-500",
       accent: "text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40",

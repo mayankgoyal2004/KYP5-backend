@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { authenticate } from "../../middleware/auth.js";
-import { resolveTenantContext } from "../../middleware/tenantContext.js";
+import { resolveTenantContext, requireTenantRole } from "../../middleware/tenantContext.js";
 import { requireEntitlement } from "../../middleware/entitlement.js";
 import {
   getTenantDashboard,
@@ -68,7 +68,6 @@ const router = Router();
 
 // Public auth routes for institution portal (login, logout, session me, change password)
 router.use("/auth", authRoutes);
-router.get("/billing/invoices/:id/print", getInstitutionInvoicePrintHtml);
 
 // Protect all tenant endpoints with authentication & tenant context resolution
 router.use(authenticate, resolveTenantContext);
@@ -88,10 +87,10 @@ router.get("/attempts/:attemptId", getTenantAttemptDetail);
 
 // 3. Staff & Counselor Management
 router.get("/staff", getTenantStaff);
-router.post("/staff", createTenantStaff);
-router.put("/staff/:memberId", updateTenantStaff);
-router.delete("/staff/:memberId", deleteTenantStaff);
-router.patch("/staff/:memberId/status", toggleTenantStaffStatus);
+router.post("/staff", requireTenantRole("INSTITUTION_OWNER", "INSTITUTION_ADMIN"), createTenantStaff);
+router.put("/staff/:memberId", requireTenantRole("INSTITUTION_OWNER", "INSTITUTION_ADMIN"), updateTenantStaff);
+router.delete("/staff/:memberId", requireTenantRole("INSTITUTION_OWNER", "INSTITUTION_ADMIN"), deleteTenantStaff);
+router.patch("/staff/:memberId/status", requireTenantRole("INSTITUTION_OWNER", "INSTITUTION_ADMIN"), toggleTenantStaffStatus);
 
 // 4. Student Counseling & Stream Recommendations (Guarded by Entitlement)
 router.get("/counseling", requireEntitlement("COUNSELING"), getTenantCounselingLogs);

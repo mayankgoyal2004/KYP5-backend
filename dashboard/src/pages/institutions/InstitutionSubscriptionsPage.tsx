@@ -75,6 +75,20 @@ import api from "@/lib/api";
 import { TokenStorage } from "@/lib/auth";
 import { toast } from "sonner";
 
+const openAdminInvoicePrintSlip = async (invoiceId?: string) => {
+  if (!invoiceId) return;
+  try {
+    const res = await api.get(`/admin/subscriptions/invoices/${invoiceId}/print`, {
+      responseType: "text",
+    });
+    const blobUrl = URL.createObjectURL(new Blob([res.data], { type: "text/html" }));
+    window.open(blobUrl, "_blank");
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+  } catch (err: any) {
+    toast.error(err?.response?.data?.message || "Failed to load printable invoice");
+  }
+};
+
 interface Plan {
   id: string;
   code: "BRONZE" | "SILVER" | "GOLD" | "ENTERPRISE";
@@ -1255,12 +1269,7 @@ export default function InstitutionSubscriptionsPage() {
                                 <Button
                                   variant="outline"
                                   size="sm"
-                                  onClick={() => {
-                                    const base = api.defaults.baseURL || "/api";
-                                    const token = TokenStorage.getAccessToken();
-                                    const url = `${base}/admin/subscriptions/invoices/${inv.id}/print${token ? `?token=${encodeURIComponent(token)}` : ""}`;
-                                    window.open(url, "_blank");
-                                  }}
+                                  onClick={() => openAdminInvoicePrintSlip(inv.id)}
                                   className="h-7 text-xs rounded-lg px-2 gap-1 border-slate-200 dark:border-slate-800 hover:bg-slate-100 text-slate-600"
                                   title="Print Official Tax Invoice"
                                 >
@@ -2108,12 +2117,7 @@ export default function InstitutionSubscriptionsPage() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  const base = api.defaults.baseURL || "/api";
-                  const token = TokenStorage.getAccessToken();
-                  const url = `${base}/admin/subscriptions/invoices/${invoiceSlip?.id}/print${token ? `?token=${encodeURIComponent(token)}` : ""}`;
-                  window.open(url, "_blank");
-                }}
+                onClick={() => openAdminInvoicePrintSlip(invoiceSlip?.id)}
                 className="gap-1.5 text-xs font-bold"
               >
                 <ExternalLink className="h-3.5 w-3.5 text-[#145591]" />

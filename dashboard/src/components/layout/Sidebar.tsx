@@ -94,13 +94,6 @@ export function Sidebar({ collapsed, setCollapsed }: SidebarProps) {
   const navItems = [
     { label: "Dashboard", icon: LayoutDashboard, href: "/dashboard" },
     { label: "Live Support Desk", icon: Headphones, href: "/support-desk" },
-
-    {
-      label: "Tests",
-      icon: ClipboardCheck,
-      href: "/tests",
-      module: "tests",
-    },
     {
       label: "Students",
       icon: GraduationCap,
@@ -108,10 +101,31 @@ export function Sidebar({ collapsed, setCollapsed }: SidebarProps) {
       module: "students",
     },
     {
-      label: "Results",
-      icon: BarChart3,
-      href: "/results",
-      module: "tests",
+      label: "Student Counseling",
+      icon: MessageSquare,
+      href: "/counseling",
+      module: "institutions",
+    },
+  ];
+
+  const institutionBillingItems = [
+    {
+      label: "Institutions",
+      icon: Building2,
+      href: "/institutions",
+      module: "institutions",
+    },
+    {
+      label: "Institution Subscriptions",
+      icon: CreditCard,
+      href: "/institution-subscriptions",
+      module: "institutions",
+    },
+    {
+      label: "Subscription Plans",
+      icon: Tags,
+      href: "/pricing-plans",
+      module: "pricing",
     },
   ];
 
@@ -140,18 +154,6 @@ export function Sidebar({ collapsed, setCollapsed }: SidebarProps) {
       href: "/services",
       module: "services",
     },
-    // {
-    //   label: "Help Center",
-    //   icon: HelpCircle,
-    //   href: "/help-center",
-    //   module: "help_center",
-    // },
-    {
-      label: "Subscription Plans",
-      icon: Tags,
-      href: "/pricing-plans",
-      module: "pricing",
-    },
     {
       label: "Gallery",
       icon: Images,
@@ -165,6 +167,19 @@ export function Sidebar({ collapsed, setCollapsed }: SidebarProps) {
       module: "teams",
     },
     {
+      label: "Privacy Policy",
+      icon: Shield,
+      href: "/privacy-policy",
+    },
+    {
+      label: "Terms & Conditions",
+      icon: FileText,
+      href: "/terms-conditions",
+    },
+  ];
+
+  const communicationItems = [
+    {
       label: "Contact Messages",
       icon: MessageSquare,
       href: "/contacts",
@@ -176,22 +191,6 @@ export function Sidebar({ collapsed, setCollapsed }: SidebarProps) {
       href: "/newsletter",
       module: "newsletter",
     },
-    {
-      label: "Privacy Policy",
-      icon: Shield,
-      href: "/privacy-policy",
-    },
-    {
-      label: "Terms & Conditions",
-      icon: FileText,
-      href: "/terms-conditions",
-    },
-    // {
-    //   label: "Languages",
-    //   icon: Globe,
-    //   href: "/languages",
-    //   module: "languages",
-    // },
   ];
 
   const adminItems = [
@@ -202,15 +201,21 @@ export function Sidebar({ collapsed, setCollapsed }: SidebarProps) {
       href: "/permissions",
       module: "users",
     },
-    // {
-    //   label: "Recycle Bin",
-    //   icon: Trash2,
-    //   href: "/recycle-bin",
-    //   module: "recycle_bin",
-    // },
   ];
 
   const assessmentItems = [
+    {
+      label: "Tests",
+      icon: ClipboardCheck,
+      href: "/tests",
+      module: "tests",
+    },
+    {
+      label: "Results",
+      icon: BarChart3,
+      href: "/results",
+      module: "tests",
+    },
     {
       label: "Assessment Groups",
       icon: GitBranch,
@@ -229,30 +234,11 @@ export function Sidebar({ collapsed, setCollapsed }: SidebarProps) {
       href: "/assessment-option-scores",
       module: "assessment-option-scores",
     },
-
     {
       label: "Report Templates",
       icon: FileText,
       href: "/report-templates",
       module: "report-templates",
-    },
-    {
-      label: "Institutions",
-      icon: Building2,
-      href: "/institutions",
-      module: "institutions",
-    },
-    {
-      label: "Institution Subscriptions",
-      icon: CreditCard,
-      href: "/institution-subscriptions",
-      module: "institutions",
-    },
-    {
-      label: "Student Counseling",
-      icon: MessageSquare,
-      href: "/counseling",
-      module: "institutions",
     },
   ];
 
@@ -289,8 +275,10 @@ export function Sidebar({ collapsed, setCollapsed }: SidebarProps) {
   );
 
   const filteredNavItems = filterItems(navItems);
-  const filteredCmsItems = filterItems(cmsItems);
   const filteredAssessmentItems = filterItems(assessmentItems);
+  const filteredInstitutionBillingItems = filterItems(institutionBillingItems);
+  const filteredCmsItems = filterItems(cmsItems);
+  const filteredCommunicationItems = filterItems(communicationItems);
   const filteredAdminItems = filterItems(adminItems);
   const filteredSettingsItems = filterItems(bottomItems);
 
@@ -459,7 +447,9 @@ export function Sidebar({ collapsed, setCollapsed }: SidebarProps) {
           </div>
           {filteredNavItems.map(renderNavItem)}
           {renderSection("Assessment Management", filteredAssessmentItems)}
+          {renderSection("Institutions & Billing", filteredInstitutionBillingItems)}
           {renderSection("Content Management", filteredCmsItems)}
+          {renderSection("Communication", filteredCommunicationItems)}
           {renderSection("Administration", filteredAdminItems)}
           <div className="my-3 mx-2 border-t border-slate-100 dark:border-slate-800" />
           {filteredSettingsItems.map(renderNavItem)}
