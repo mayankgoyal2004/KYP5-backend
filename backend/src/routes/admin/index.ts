@@ -25,6 +25,7 @@ import teamsRoutes from "./teams/index.js";
 import servicesRoutes from "./services/index.js";
 import helpCenterRoutes from "./help-center/index.js";
 import pricingRoutes from "./pricing/index.js";
+import individualPackagesRoutes from "./individual-packages/index.js";
 import galleryRoutes from "./gallery/index.js";
 import settingsRoutes from "./settings/index.js";
 import languagesRoutes from "./languages/index.js";
@@ -81,6 +82,7 @@ router.use("/teams", teamsRoutes);
 router.use("/services", servicesRoutes);
 router.use("/help-center", helpCenterRoutes);
 router.use("/pricing", pricingRoutes);
+router.use("/individual-packages", individualPackagesRoutes);
 
 router.use("/gallery", galleryRoutes);
 router.use("/settings", settingsRoutes);

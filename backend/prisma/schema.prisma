@@ -143,8 +143,10 @@ model User {
   contactMessages       ContactMessage[]
   permissions           UserPermission[]
   memberships           InstitutionMembership[]
-  assignedSupportTickets SupportTicket[]   @relation("AssignedSupportTickets")
-  sentSupportMessages    SupportMessage[]  @relation("SentSupportMessages")
+  assignedSupportTickets SupportTicket[]          @relation("AssignedSupportTickets")
+  sentSupportMessages    SupportMessage[]         @relation("SentSupportMessages")
+  packageSubscriptions   UserPackageSubscription[]
+  counselingRequests     CounselingRequest[]
 
   @@index([roleId])
   @@index([isActive])
@@ -1011,6 +1013,84 @@ model CounselingLog {
   @@index([institutionId])
   @@index([studentId])
   @@map("counseling_logs")
+}
+
+// ════════════════════════════════════════════════════════
+// INDIVIDUAL PACKAGES (B2C Student Packages & Counseling)
+// ════════════════════════════════════════════════════════
+
+model IndividualPackage {
+  id                 String   @id @default(cuid())
+  code               String   @unique
+  name               String
+  badgeText          String?
+  description        String?
+  price              Float
+  originalPrice      Float?
+  validityDays       Int      @default(365)
+  testLimit          Int      @default(2) // -1 for unlimited tests
+  includesCounseling Boolean  @default(false)
+  counselingSessions Int      @default(0)
+  features           Json
+  isFeatured         Boolean  @default(false)
+  order              Int      @default(0)
+  isActive           Boolean  @default(true)
+  isDeleted          Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  subscriptions UserPackageSubscription[]
+
+  @@index([isActive])
+  @@index([isDeleted])
+  @@index([order])
+  @@map("individual_packages")
+}
+
+model UserPackageSubscription {
+  id                 String   @id @default(cuid())
+  userId             String
+  packageId          String
+  paymentOrderId     String?  @unique
+  status             String   @default("ACTIVE") // ACTIVE, EXPIRED, EXHAUSTED
+  totalTests         Int      @default(2)
+  usedTests          Int      @default(0)
+  unlockedTestIds    Json     @default("[]")
+  includesCounseling Boolean  @default(false)
+  counselingSessions Int      @default(0)
+  usedCounseling     Int      @default(0)
+  startsAt           DateTime @default(now())
+  expiresAt          DateTime
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user    User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  package IndividualPackage @relation(fields: [packageId], references: [id])
+
+  @@index([userId])
+  @@index([status])
+  @@map("user_package_subscriptions")
+}
+
+model CounselingRequest {
+  id             String           @id @default(cuid())
+  userId         String
+  subscriptionId String?
+  institutionId  String?
+  preferredTopic String
+  notes          String?          @db.Text
+  preferredDate  DateTime?
+  status         CounselingStatus @default(SCHEDULED)
+  adminRemarks   String?          @db.Text
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([institutionId])
+  @@index([status])
+  @@map("counseling_requests")
 }
 
 enum InstitutionMembershipRole {

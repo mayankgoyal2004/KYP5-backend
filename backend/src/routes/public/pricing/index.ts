@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express";
 import prisma from "../../../lib/prisma.js";
 import catchAsync from "../../../utils/catchAsync.js";
 import ApiResponse from "../../../utils/ApiResponse.js";
+import { ensureDefaultIndividualPackages } from "../../../lib/individualPackages.js";
 
 const router = Router();
 
@@ -36,6 +37,21 @@ router.get(
 
     const formattedPlans = saasPlans.map(formatPlanForPublic);
     res.json(ApiResponse.success(formattedPlans));
+  })
+);
+
+// GET /api/public/pricing-plans/individual (B2C Individual Student Packages)
+router.get(
+  "/individual",
+  catchAsync(async (_req: Request, res: Response) => {
+    await ensureDefaultIndividualPackages();
+
+    const packages = await prisma.individualPackage.findMany({
+      where: { isActive: true, isDeleted: false },
+      orderBy: { order: "asc" },
+    });
+
+    res.json(ApiResponse.success(packages));
   })
 );
 

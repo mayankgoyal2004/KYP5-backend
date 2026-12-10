@@ -75,6 +75,11 @@ interface InstitutionOption {
 
 export default function StudentCounselingWorkspace() {
   const [students, setStudents] = useState<Student[]>([]);
+  const [counselingRequests, setCounselingRequests] = useState<any[]>([]);
+  const [editingRequest, setEditingRequest] = useState<any>(null);
+  const [reqStatus, setReqStatus] = useState<"SCHEDULED" | "COMPLETED" | "FOLLOW_UP">("COMPLETED");
+  const [reqRemarks, setReqRemarks] = useState("");
+  const [updatingRequest, setUpdatingRequest] = useState(false);
   const [institutions, setInstitutions] = useState<InstitutionOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -103,6 +108,14 @@ export default function StudentCounselingWorkspace() {
       const res = await api.get("/admin/institutions/counseling/workspace");
       if (res.data?.success) {
         setStudents(res.data.data || []);
+      }
+      try {
+        const reqRes = await api.get("/admin/individual-packages/counseling-requests");
+        if (reqRes.data?.success) {
+          setCounselingRequests(reqRes.data.data || []);
+        }
+      } catch {
+        // Ignore if endpoint unavailable
       }
     } catch (err: any) {
       console.error("Failed to load counseling workspace", err);
@@ -133,6 +146,25 @@ export default function StudentCounselingWorkspace() {
     setRemarks("");
     setStatus("COMPLETED");
     setSuccessMsg("");
+  };
+
+  const handleUpdateCounselingRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingRequest) return;
+    setUpdatingRequest(true);
+    try {
+      await api.patch(`/admin/individual-packages/counseling-requests/${editingRequest.id}`, {
+        status: reqStatus,
+        adminRemarks: reqRemarks,
+      });
+      toast.success("Counseling request updated");
+      setEditingRequest(null);
+      fetchWorkspaceData();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to update request");
+    } finally {
+      setUpdatingRequest(false);
+    }
   };
 
   const handleSaveCounselingLog = async (e: React.FormEvent) => {
@@ -284,6 +316,118 @@ export default function StudentCounselingWorkspace() {
             <h3 className="text-2xl font-black text-amber-600 dark:text-amber-400">{pendingFollowups}</h3>
           </div>
         </div>
+      </div>
+
+      {/* ─── Booked 1-on-1 Counseling Requests (Individual Packages) ─── */}
+      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-indigo-200/80 dark:border-indigo-900/60 shadow-sm space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-indigo-600" />
+              <span>Booked 1-on-1 Counseling Requests ({counselingRequests.length})</span>
+            </h2>
+            <p className="text-xs text-slate-500">
+              Requests booked by students with counseling-enabled Individual Packages.
+            </p>
+          </div>
+        </div>
+
+        {counselingRequests.length === 0 ? (
+          <p className="text-xs text-slate-500 py-2">No 1-on-1 counseling requests booked yet.</p>
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2">
+            {counselingRequests.map((req) => (
+              <div
+                key={req.id}
+                className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 flex items-start justify-between gap-3"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-bold text-sm text-slate-900 dark:text-white">
+                      {req.user?.name || "Student"}
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">
+                      {req.status}
+                    </span>
+                  </div>
+                  <div className="text-xs text-slate-500 truncate">{req.user?.email}</div>
+                  <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                    Topic: {req.preferredTopic}
+                  </div>
+                  {req.notes && <div className="text-xs text-slate-600">{req.notes}</div>}
+                  {req.preferredDate && (
+                    <div className="text-[11px] text-slate-500">
+                      Preferred Date: {new Date(req.preferredDate).toLocaleDateString()}
+                    </div>
+                  )}
+                  {req.adminRemarks && (
+                    <div className="text-xs text-emerald-700 font-medium">
+                      Remarks: {req.adminRemarks}
+                    </div>
+                  )}
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="shrink-0 text-xs"
+                  onClick={() => {
+                    setEditingRequest(req);
+                    setReqStatus(req.status || "COMPLETED");
+                    setReqRemarks(req.adminRemarks || "");
+                  }}
+                >
+                  Manage
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {editingRequest && (
+          <form
+            onSubmit={handleUpdateCounselingRequest}
+            className="p-4 rounded-xl border border-indigo-200 bg-indigo-50/40 dark:bg-indigo-950/20 space-y-3"
+          >
+            <div className="flex items-center justify-between">
+              <div className="text-xs font-bold text-slate-900 dark:text-white">
+                Update Request for {editingRequest.user?.name} ({editingRequest.preferredTopic})
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingRequest(null)}
+                className="text-xs text-slate-500 hover:text-slate-800"
+              >
+                Cancel
+              </button>
+            </div>
+            <div className="grid sm:grid-cols-3 gap-3 items-end">
+              <div>
+                <Label className="text-xs">Status</Label>
+                <select
+                  value={reqStatus}
+                  onChange={(e) => setReqStatus(e.target.value as any)}
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs mt-1"
+                >
+                  <option value="SCHEDULED">Scheduled</option>
+                  <option value="COMPLETED">Completed</option>
+                  <option value="FOLLOW_UP">Follow Up</option>
+                </select>
+              </div>
+              <div>
+                <Label className="text-xs">Meeting Link / Counselor Remarks</Label>
+                <Input
+                  value={reqRemarks}
+                  onChange={(e) => setReqRemarks(e.target.value)}
+                  placeholder="Add meeting link or counselor notes..."
+                  className="h-9 text-xs mt-1"
+                />
+              </div>
+              <Button type="submit" size="sm" disabled={updatingRequest} className="h-9">
+                {updatingRequest ? "Saving..." : "Save Update"}
+              </Button>
+            </div>
+          </form>
+        )}
       </div>
 
       {/* ─── Search & Filters Bar ─── */}

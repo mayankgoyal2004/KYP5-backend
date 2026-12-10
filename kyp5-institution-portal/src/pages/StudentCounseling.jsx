@@ -29,6 +29,7 @@ import {
 export default function StudentCounseling() {
   const queryClient = useQueryClient();
   const [logs, setLogs] = useState([]);
+  const [counselingRequests, setCounselingRequests] = useState([]);
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
@@ -53,6 +54,7 @@ export default function StudentCounseling() {
       const res = await api.get("/institution/counseling");
       if (res.data?.success) {
         setLogs(res.data.data || []);
+        setCounselingRequests(res.data.counselingRequests || []);
       }
     } catch (err) {
       console.error("Fetch counseling error:", err);
@@ -206,6 +208,45 @@ export default function StudentCounseling() {
           )}
         </div>
       </Card>
+
+      {counselingRequests.length > 0 && (
+        <Card className="border-indigo-200/70">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base font-bold">
+              Student Counseling Requests (Upgraded Individual Packages)
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Counseling sessions requested by your students who upgraded to a counseling-enabled package.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {counselingRequests.map((req) => (
+              <div
+                key={req.id}
+                className="p-4 rounded-xl border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div>
+                  <div className="font-bold text-sm text-foreground">
+                    {req.user?.name || "Student"} — {req.preferredTopic}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {req.user?.email}
+                    {req.preferredDate
+                      ? ` • Preferred: ${new Date(req.preferredDate).toLocaleDateString()}`
+                      : ""}
+                  </div>
+                  {req.notes && (
+                    <p className="text-xs text-foreground mt-1">{req.notes}</p>
+                  )}
+                </div>
+                <Badge variant="secondary" className="shrink-0">
+                  {req.status}
+                </Badge>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       {/* ─── NEW COUNSELING SESSION MODAL ─── */}
       <Dialog open={showAddModal} onOpenChange={setShowAddModal}>

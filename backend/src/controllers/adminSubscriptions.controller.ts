@@ -8,6 +8,7 @@ import {
 } from "@prisma/client";
 import { formatInvoice, generateInvoiceHtml } from "../utils/invoiceFormatter.js";
 import { ensureDefaultQuotaPacks } from "./billing.controller.js";
+import { syncUnlinkedIndividualPackages, activateIndividualPackageFromOrder } from "../lib/individualPackages.js";
 
 const prisma = new PrismaClient();
 
@@ -816,6 +817,7 @@ async function syncUnlinkedQuotaTopUps() {
 export const getAdminPaymentOrders = async (req: Request, res: Response): Promise<void> => {
   try {
     await syncUnlinkedQuotaTopUps();
+    await syncUnlinkedIndividualPackages();
     const { search, status, gateway } = req.query;
 
     const orders = await prisma.paymentOrder.findMany({
@@ -853,7 +855,21 @@ export const getAdminPaymentOrders = async (req: Request, res: Response): Promis
       orderBy: { createdAt: "desc" },
     });
 
-    res.status(200).json({ success: true, data: orders });
+    const userIds = Array.from(new Set(orders.map((o) => o.userId).filter((v): v is string => Boolean(v))));
+    const users =
+      userIds.length > 0
+        ? await prisma.user.findMany({
+            where: { id: { in: userIds } },
+            select: { id: true, name: true, email: true, phone: true },
+          })
+        : [];
+    const userMap = new Map(users.map((u) => [u.id, u]));
+    const enrichedOrders = orders.map((o) => ({
+      ...o,
+      user: o.userId ? userMap.get(o.userId) || null : null,
+    }));
+
+    res.status(200).json({ success: true, data: enrichedOrders });
   } catch (error: any) {
     console.error("Error fetching admin payment orders:", error);
     res.status(500).json({ success: false, message: error?.message || "Failed to fetch payment orders" });
@@ -930,6 +946,17 @@ export const updateAdminPaymentOrderStatus = async (req: Request, res: Response)
     let createdInvoice = order.invoice || null;
 
     const isQuotaTopUp = currentMetadata.type === "QUOTA_TOPUP" || !!order.quotaTopUpOrder;
+    const isIndividualPackage = currentMetadata.type === "INDIVIDUAL_PACKAGE";
+
+    // Handle Individual Package Orders marked PAID
+    if (isIndividualPackage && newStatus === PaymentOrderStatus.PAID) {
+      updatedSubscription = await activateIndividualPackageFromOrder({
+        id: updatedOrder.id,
+        userId: updatedOrder.userId,
+        status: newStatus,
+        metadata: updatedMetadata,
+      });
+    }
 
     // Handle Quota Top-Up Orders marked PAID
     if (isQuotaTopUp && newStatus === PaymentOrderStatus.PAID && order.institutionId) {

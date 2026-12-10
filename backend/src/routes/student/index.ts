@@ -5,6 +5,7 @@ import testsRoutes from "./tests/index.js";
 import attemptsRoutes from "./attempts/index.js";
 import resultsRoutes from "./results/index.js";
 import reportsRoutes from "./reports/index.js";
+import packagesRoutes from "./packages/index.js";
 import { startInviteExamAttempt } from "../../controllers/examInvite.controller.js";
 import { authenticate, requireActiveUser, studentOnly } from "../../middleware/auth.js";
 
@@ -21,5 +22,6 @@ router.use("/tests", testsRoutes);
 router.use("/attempts", attemptsRoutes);
 router.use("/results", resultsRoutes);
 router.use("/reports", reportsRoutes);
+router.use("/packages", packagesRoutes);
 
 export default router;

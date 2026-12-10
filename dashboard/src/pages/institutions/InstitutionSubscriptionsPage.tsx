@@ -196,7 +196,14 @@ interface InvoiceRow {
 interface PaymentOrderRow {
   id: string;
   orderId: string;
-  institutionId: string;
+  institutionId: string | null;
+  userId?: string | null;
+  user?: {
+    id: string;
+    name: string;
+    email: string;
+    phone?: string | null;
+  } | null;
   amount: number;
   currency: string;
   gateway: string;
@@ -1043,10 +1050,15 @@ export default function InstitutionSubscriptionsPage() {
                         paymentOrders.map((order) => {
                           const meta = order.metadata || {};
                           const isTopUp = meta.type === "QUOTA_TOPUP" || !!order.quotaTopUpOrder;
-                          const planName = isTopUp
+                          const isIndividualPackage = meta.type === "INDIVIDUAL_PACKAGE";
+                          const planName = isIndividualPackage
+                            ? meta.packageName || "Individual Student Package"
+                            : isTopUp
                             ? meta.planName || `Quota Top-Up (+${order.quotaTopUpOrder?.seatsPurchased || meta.seatsPurchased || 0} Seats)`
                             : meta.planName || (meta.planCode ? `${meta.planCode} PLAN` : meta.testTitle || "Subscription");
-                          const cycle = isTopUp
+                          const cycle = isIndividualPackage
+                            ? meta.packageCode || "STUDENT PACKAGE"
+                            : isTopUp
                             ? "ONE-TIME QUOTA TOP-UP"
                             : meta.billingCycle
                             ? ` (${meta.billingCycle})`
@@ -1079,6 +1091,11 @@ export default function InstitutionSubscriptionsPage() {
                                       QUOTA TOP-UP
                                     </Badge>
                                   )}
+                                  {isIndividualPackage && (
+                                    <Badge className="text-[10px] py-0 px-1.5 bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-400/30">
+                                      INDIVIDUAL
+                                    </Badge>
+                                  )}
                                   {order.invoice?.invoiceNumber && (
                                     <Badge variant="outline" className="text-[10px] py-0 px-1.5 text-emerald-700 dark:text-emerald-300 border-emerald-400/40 font-mono">
                                       {order.invoice.invoiceNumber}
@@ -1087,12 +1104,29 @@ export default function InstitutionSubscriptionsPage() {
                                 </div>
                               </td>
                               <td className="py-3 px-4">
-                                <div className="font-bold text-slate-900 dark:text-white">
-                                  {order.institution?.name}
-                                </div>
-                                <div className="text-[11px] text-muted-foreground font-mono">
-                                  Ref: {order.institution?.referralCode}
-                                </div>
+                                {order.institution ? (
+                                  <>
+                                    <div className="font-bold text-slate-900 dark:text-white">
+                                      {order.institution.name}
+                                    </div>
+                                    <div className="text-[11px] text-muted-foreground font-mono">
+                                      Ref: {order.institution.referralCode}
+                                    </div>
+                                  </>
+                                ) : order.user ? (
+                                  <>
+                                    <div className="font-bold text-slate-900 dark:text-white">
+                                      {order.user.name}
+                                    </div>
+                                    <div className="text-[11px] text-muted-foreground">
+                                      {order.user.email}
+                                    </div>
+                                  </>
+                                ) : (
+                                  <div className="text-xs text-muted-foreground">
+                                    {order.userId ? `User: ${order.userId}` : "—"}
+                                  </div>
+                                )}
                               </td>
                               <td className="py-3 px-4">
                                 <div className="font-semibold text-slate-900 dark:text-white">

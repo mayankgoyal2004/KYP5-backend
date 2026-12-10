@@ -335,7 +335,15 @@ export const getTenantCounselingLogs = async (req: TenantRequest, res: Response)
       };
     });
 
-    res.status(200).json({ success: true, data: enrichedLogs });
+    const counselingRequests = await prisma.counselingRequest.findMany({
+      where: { institutionId },
+      include: {
+        user: { select: { id: true, name: true, email: true, schoolInstitute: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    res.status(200).json({ success: true, data: enrichedLogs, counselingRequests });
   } catch (error: any) {
     console.error("Error fetching counseling logs:", error);
     res.status(500).json({ success: false, message: error?.message || "Failed to fetch counseling logs" });

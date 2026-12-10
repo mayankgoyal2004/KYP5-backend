@@ -12,6 +12,7 @@ import {
 } from "../../../utils/pagination.js";
 import { resolveTranslatedText, ensureBaseLanguages } from "../../../lib/languages.js";
 import { autoGradeExpiredAttempt } from "../../../lib/examAttemptTimeouts.js";
+import { getActiveUserPackage } from "../../../lib/individualPackages.js";
 
 const router = Router();
 
@@ -175,7 +176,7 @@ router.get(
     const test = activeVersion.test;
     const config = activeVersion.config as any;
 
-    const [attempts, paidOrder] = await Promise.all([
+    const [attempts, paidOrder, activePkg] = await Promise.all([
       prisma.testAttempt.findMany({
         where: { testId: id, userId: req.user!.id },
         orderBy: { startTime: "desc" },
@@ -183,12 +184,21 @@ router.get(
       prisma.paymentOrder.findFirst({
         where: { testId: id, userId: req.user!.id, status: PaymentOrderStatus.PAID },
       }),
+      getActiveUserPackage(req.user!.id),
     ]);
+
+    const unlockedIds: string[] = Array.isArray(activePkg?.unlockedTestIds)
+      ? (activePkg.unlockedTestIds as string[])
+      : [];
+    const unlockedByPackage = unlockedIds.includes(id);
 
     const isCompleted = attempts.some((a) => a.status === "COMPLETED" || a.status === "TIMED_OUT");
     const inProgress = attempts.find((a) => a.status === "IN_PROGRESS");
     const isFreeTest = Boolean(test.isFree || (test.price || 0) === 0);
-    const hasAccess = isFreeTest || !!paidOrder;
+    const hasAccess = isFreeTest || !!paidOrder || unlockedByPackage;
+    const canUnlockWithPackage =
+      !hasAccess &&
+      Boolean(activePkg && (activePkg.totalTests === -1 || activePkg.usedTests < activePkg.totalTests));
 
     // 2. Extract questions and options from version configuration config JSON
     const questionsData = (config.questions || []).map((q: any) => {
@@ -243,6 +253,21 @@ router.get(
           isCompleted,
           inProgressId: inProgress?.id || null,
           hasAccess,
+          unlockedByPackage,
+          canUnlockWithPackage,
+          activePackage: activePkg
+            ? {
+                id: activePkg.id,
+                packageName: activePkg.package?.name,
+                totalTests: activePkg.totalTests,
+                usedTests: activePkg.usedTests,
+                remainingTests:
+                  activePkg.totalTests === -1
+                    ? -1
+                    : Math.max(0, activePkg.totalTests - activePkg.usedTests),
+                includesCounseling: activePkg.includesCounseling,
+              }
+            : null,
           canAttempt: hasAccess && attempts.length < test.allowedAttempts && !inProgress,
           attempts,
         },
@@ -326,9 +351,39 @@ router.post(
                 where: { userId, testId, status: PaymentOrderStatus.PAID },
               });
               if (!paidOrder) {
-                throw ApiError.forbidden(
-                  "Payment required to attempt this test. Please purchase or unlock this test first.",
+                const activeSubs = await tx.userPackageSubscription.findMany({
+                  where: { userId, status: "ACTIVE", expiresAt: { gt: now } },
+                  orderBy: { createdAt: "desc" },
+                });
+                const alreadyUnlockedSub = activeSubs.find((s) =>
+                  Array.isArray(s.unlockedTestIds) && (s.unlockedTestIds as string[]).includes(testId)
                 );
+                if (!alreadyUnlockedSub) {
+                  const usableSub = activeSubs.find(
+                    (s) => s.totalTests === -1 || s.usedTests < s.totalTests
+                  );
+                  if (!usableSub) {
+                    throw ApiError.forbidden(
+                      "Payment or an active test package is required to attempt this test. Please purchase this test or an Individual Package.",
+                    );
+                  }
+                  const prevIds = Array.isArray(usableSub.unlockedTestIds)
+                    ? (usableSub.unlockedTestIds as string[])
+                    : [];
+                  const nextUsed = usableSub.usedTests + 1;
+                  const isNowExhausted =
+                    usableSub.totalTests !== -1 &&
+                    nextUsed >= usableSub.totalTests &&
+                    (!usableSub.includesCounseling || usableSub.usedCounseling >= usableSub.counselingSessions);
+                  await tx.userPackageSubscription.update({
+                    where: { id: usableSub.id },
+                    data: {
+                      usedTests: nextUsed,
+                      unlockedTestIds: [...prevIds, testId],
+                      ...(isNowExhausted ? { status: "EXHAUSTED" } : {}),
+                    },
+                  });
+                }
               }
             }
 
@@ -457,6 +512,59 @@ router.post(
       "Could not start the attempt right now. Please try again.",
     );
   }),
+);
+
+// POST /api/student/tests/:id/unlock-with-package
+router.post(
+  "/:id/unlock-with-package",
+  catchAsync(async (req: Request, res: Response) => {
+    const testId = req.params.id as string;
+    const userId = req.user!.id;
+    const now = new Date();
+
+    const subs = await prisma.userPackageSubscription.findMany({
+      where: { userId, status: "ACTIVE", expiresAt: { gt: now } },
+      include: { package: true },
+      orderBy: { createdAt: "desc" },
+    });
+
+    const alreadyUnlocked = subs.find(
+      (s) => Array.isArray(s.unlockedTestIds) && (s.unlockedTestIds as string[]).includes(testId)
+    );
+    if (alreadyUnlocked) {
+      res.json(ApiResponse.success({ unlocked: true, subscription: alreadyUnlocked }, "Test is already unlocked in your package."));
+      return;
+    }
+
+    const usable = subs.find((s) => s.totalTests === -1 || s.usedTests < s.totalTests);
+    if (!usable) {
+      throw ApiError.forbidden("No active package test credits remaining. Please upgrade or purchase a package.");
+    }
+
+    const prevIds = Array.isArray(usable.unlockedTestIds) ? (usable.unlockedTestIds as string[]) : [];
+    const nextUsed = usable.usedTests + 1;
+    const isNowExhausted =
+      usable.totalTests !== -1 &&
+      nextUsed >= usable.totalTests &&
+      (!usable.includesCounseling || usable.usedCounseling >= usable.counselingSessions);
+
+    const updated = await prisma.userPackageSubscription.update({
+      where: { id: usable.id },
+      data: {
+        usedTests: nextUsed,
+        unlockedTestIds: [...prevIds, testId],
+        ...(isNowExhausted ? { status: "EXHAUSTED" } : {}),
+      },
+      include: { package: true },
+    });
+
+    res.json(
+      ApiResponse.success(
+        { unlocked: true, subscription: updated },
+        "Assessment unlocked using your package credit!"
+      )
+    );
+  })
 );
 
 // POST /api/student/tests/:id/checkout
